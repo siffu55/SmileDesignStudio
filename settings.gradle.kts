@@ -4,12 +4,23 @@ pluginManagement {
         mavenCentral()
         gradlePluginPortal()
     }
+
+    resolutionStrategy {
+        eachPlugin {
+            if (requested.id.id == "com.android.application") {
+                useModule(
+                    "com.android.tools.build:gradle:8.7.3"
+                )
+            }
+        }
+    }
 }
 
 dependencyResolutionManagement {
     repositoriesMode.set(
         RepositoriesMode.FAIL_ON_PROJECT_REPOS
     )
+
     repositories {
         google()
         mavenCentral()
@@ -17,4 +28,5 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "SmileDesignStudio"
+
 include(":app")
