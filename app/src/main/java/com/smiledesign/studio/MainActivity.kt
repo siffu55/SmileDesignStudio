@@ -2,6 +2,8 @@ package com.smiledesign.studio
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
+import android.os.Build
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -39,9 +41,31 @@ class MainActivity : ComponentActivity() {
         setContent { SmileDesignScreen { uri -> loadBitmap(uri) } }
     }
 
-    private suspend fun loadBitmap(uri: Uri): Bitmap? = withContext(Dispatchers.IO) {
-        try { contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) } }
-        catch (_: Exception) { null }
+    private suspend fun loadBitmap(uri: Uri): Bitmap = withContext(Dispatchers.IO) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val source = ImageDecoder.createSource(contentResolver, uri)
+            ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                decoder.isMutableRequired = false
+                val maxSide = 2000
+                val width = info.size.width
+                val height = info.size.height
+                val scale = minOf(1f, maxSide.toFloat() / maxOf(width, height))
+                if (scale < 1f) {
+                    decoder.setTargetSize((width * scale).toInt().coerceAtLeast(1), (height * scale).toInt().coerceAtLeast(1))
+                }
+            }
+        } else {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+                ?: throw IllegalArgumentException("امکان خواندن مشخصات عکس وجود ندارد")
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw IllegalArgumentException("فرمت عکس پشتیبانی نمی‌شود")
+            var sample = 1
+            while (bounds.outWidth / sample > 2000 || bounds.outHeight / sample > 2000) sample *= 2
+            val options = BitmapFactory.Options().apply { inSampleSize = sample; inPreferredConfig = Bitmap.Config.ARGB_8888 }
+            contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+                ?: throw IllegalArgumentException("خواندن عکس ناموفق بود")
+        }
     }
 }
 
@@ -55,6 +79,7 @@ private val Ivory = Color(0xFFFFFDF5)
 private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
     var bitmap by remember { mutableStateOf<Bitmap?>(null) }
     var imageLoading by remember { mutableStateOf(false) }
+    var imageError by remember { mutableStateOf<String?>(null) }
     var toothWidth by remember { mutableFloatStateOf(0.72f) }
     var toothHeight by remember { mutableFloatStateOf(0.58f) }
     var verticalPosition by remember { mutableFloatStateOf(0.72f) }
@@ -62,13 +87,23 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
     var brightness by remember { mutableFloatStateOf(0.92f) }
     var showGuides by remember { mutableStateOf(true) }
     val scope = rememberCoroutineScope()
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             imageLoading = true
-            // lifecycleScope is not needed; Compose coroutine scope owns this load.
+            imageError = null
             scope.launch {
-                bitmap = loadImage(uri)
-                imageLoading = false
+                try {
+                    bitmap = loadImage(uri)
+                    imageError = null
+                } catch (e: Exception) {
+                    bitmap = null
+                    imageError = "بارگذاری عکس ناموفق بود. یک عکس JPG یا PNG دیگر انتخاب کنید. جزئیات: ${e.localizedMessage ?: "خطای خواندن فایل"}"
+                } catch (e: OutOfMemoryError) {
+                    bitmap = null
+                    imageError = "حجم عکس بسیار زیاد است. لطفاً عکس کوچک‌تر انتخاب کنید."
+                } finally {
+                    imageLoading = false
+                }
             }
         }
     }
@@ -79,12 +114,13 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
                 Text("SMILE DESIGN STUDIO", color = Mint, fontSize = 23.sp, fontWeight = FontWeight.Bold)
                 Text("طراحی و شبیه‌سازی دستی لبخند", color = Color.LightGray, fontSize = 14.sp)
                 Spacer(Modifier.height(14.dp))
-                Button(onClick = { launcher.launch("image/*") }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Mint), shape = RoundedCornerShape(12.dp)) {
+                Button(onClick = { launcher.launch(arrayOf("image/*")) }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Mint), shape = RoundedCornerShape(12.dp)) {
                     Text(if (bitmap == null) "انتخاب عکس بیمار" else "تغییر عکس بیمار", color = Navy, fontWeight = FontWeight.Bold)
                 }
                 if (imageLoading) { LinearProgressIndicator(Modifier.fillMaxWidth(), color = Mint) }
+                imageError?.let { Text(it, color = Color(0xFFFF8A80), fontSize = 12.sp, lineHeight = 18.sp) }
                 Spacer(Modifier.height(12.dp))
-                Box(Modifier.fillMaxWidth().heightIn(min = 260.dp, max = 470.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xFF263640)).border(1.dp, Mint.copy(alpha = .45f), RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxWidth().height(400.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xFF263640)).border(1.dp, Mint.copy(alpha = .45f), RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
                     val current = bitmap
                     if (current == null) {
                         Text("ابتدا عکس روبه‌رو و واضح بیمار را انتخاب کنید", color = Color.White, modifier = Modifier.padding(24.dp))
@@ -126,7 +162,7 @@ private fun SliderRow(label: String, value: Float, onValue: (Float) -> Unit, ran
 
 @Composable
 private fun SmilePreview(bitmap: Bitmap, width: Float, height: Float, vertical: Float, midline: Float, brightness: Float, guides: Boolean) {
-    Canvas(Modifier.fillMaxWidth().heightIn(min = 260.dp, max = 470.dp)) {
+    Canvas(Modifier.fillMaxWidth().fillMaxHeight()) {
         val image = bitmap.asImageBitmap()
         val scale = min(size.width / bitmap.width, size.height / bitmap.height)
         val drawnW = bitmap.width * scale
