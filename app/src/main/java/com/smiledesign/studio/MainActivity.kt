@@ -1,5 +1,6 @@
 package com.smiledesign.studio
 
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Bundle
@@ -7,8 +8,10 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -17,166 +20,150 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
+import kotlin.math.min
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { SmileDesignApp() }
+        setContent { SmileDesignScreen { uri -> loadBitmap(uri) } }
+    }
+
+    private suspend fun loadBitmap(uri: Uri): Bitmap? = withContext(Dispatchers.IO) {
+        try { contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) } }
+        catch (_: Exception) { null }
     }
 }
 
-private val DarkBackground = Color(0xFF101C25)
-private val PanelColor = Color(0xFF1B2D38)
-private val AccentColor = Color(0xFF40C9AE)
-private val MainText = Color(0xFFF1F5F5)
-private val MutedText = Color(0xFFB5C4CA)
+private val Navy = Color(0xFF101C25)
+private val Panel = Color(0xFF1B2D38)
+private val Mint = Color(0xFF40C9AE)
+private val Ivory = Color(0xFFFFFDF5)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SmileDesignApp() {
-    val context = LocalContext.current
-    var patientName by remember { mutableStateOf("") }
-    var selectedImage by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
-    var imageError by remember { mutableStateOf<String?>(null) }
-
-    val imagePicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
-    ) { uri: Uri? ->
+private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
+    var bitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var imageLoading by remember { mutableStateOf(false) }
+    var toothWidth by remember { mutableFloatStateOf(0.72f) }
+    var toothHeight by remember { mutableFloatStateOf(0.58f) }
+    var verticalPosition by remember { mutableFloatStateOf(0.72f) }
+    var midline by remember { mutableFloatStateOf(0.50f) }
+    var brightness by remember { mutableFloatStateOf(0.92f) }
+    var showGuides by remember { mutableStateOf(true) }
+    val scope = rememberCoroutineScope()
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
-            try {
-                context.contentResolver.openInputStream(uri).use { stream ->
-                    selectedImage = stream?.let { BitmapFactory.decodeStream(it) }
-                }
-                imageError = if (selectedImage == null) "خواندن تصویر ناموفق بود؛ عکس دیگری انتخاب کنید." else null
-            } catch (_: Exception) {
-                selectedImage = null
-                imageError = "امکان باز کردن این تصویر وجود ندارد."
+            imageLoading = true
+            // lifecycleScope is not needed; Compose coroutine scope owns this load.
+            scope.launch {
+                bitmap = loadImage(uri)
+                imageLoading = false
             }
         }
     }
 
-    MaterialTheme(
-        colorScheme = darkColorScheme(
-            primary = AccentColor,
-            background = DarkBackground,
-            surface = PanelColor,
-            onPrimary = DarkBackground,
-            onBackground = MainText,
-            onSurface = MainText
-        )
-    ) {
-        Surface(modifier = Modifier.fillMaxSize(), color = DarkBackground) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text(
-                    text = "SMILE DESIGN STUDIO",
-                    color = AccentColor,
-                    fontSize = 25.sp,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center
-                )
-                Text(
-                    text = "DIGITAL DENTAL WORKSPACE",
-                    color = MutedText,
-                    fontSize = 11.sp
-                )
-                Spacer(Modifier.height(24.dp))
-
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = PanelColor),
-                    shape = RoundedCornerShape(18.dp)
-                ) {
-                    Column(Modifier.padding(16.dp)) {
-                        Text("پرونده بیمار", color = AccentColor, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.height(10.dp))
-                        OutlinedTextField(
-                            value = patientName,
-                            onValueChange = { patientName = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            label = { Text("نام بیمار (اختیاری)") },
-                            singleLine = true
-                        )
-                        Spacer(Modifier.height(14.dp))
-                        Button(
-                            onClick = { imagePicker.launch("image/*") },
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = ButtonDefaults.buttonColors(containerColor = AccentColor)
-                        ) {
-                            Text("انتخاب عکس بیمار از گالری", color = DarkBackground, fontWeight = FontWeight.Bold)
-                        }
+    MaterialTheme(colorScheme = darkColorScheme(primary = Mint, background = Navy, surface = Panel)) {
+        Scaffold(containerColor = Navy) { padding ->
+            Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp)) {
+                Text("SMILE DESIGN STUDIO", color = Mint, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                Text("طراحی و شبیه‌سازی دستی لبخند", color = Color.LightGray, fontSize = 14.sp)
+                Spacer(Modifier.height(14.dp))
+                Button(onClick = { launcher.launch("image/*") }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Mint), shape = RoundedCornerShape(12.dp)) {
+                    Text(if (bitmap == null) "انتخاب عکس بیمار" else "تغییر عکس بیمار", color = Navy, fontWeight = FontWeight.Bold)
+                }
+                if (imageLoading) { LinearProgressIndicator(Modifier.fillMaxWidth(), color = Mint) }
+                Spacer(Modifier.height(12.dp))
+                Box(Modifier.fillMaxWidth().heightIn(min = 260.dp, max = 470.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xFF263640)).border(1.dp, Mint.copy(alpha = .45f), RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
+                    val current = bitmap
+                    if (current == null) {
+                        Text("ابتدا عکس روبه‌رو و واضح بیمار را انتخاب کنید", color = Color.White, modifier = Modifier.padding(24.dp))
+                    } else {
+                        SmilePreview(current, toothWidth, toothHeight, verticalPosition, midline, brightness, showGuides)
                     }
                 }
-
                 Spacer(Modifier.height(16.dp))
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = PanelColor),
-                    shape = RoundedCornerShape(18.dp)
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(14.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text("تصویر بیمار", color = AccentColor, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.height(12.dp))
-                        if (selectedImage != null) {
-                            Image(
-                                bitmap = selectedImage!!.asImageBitmap(),
-                                contentDescription = "تصویر انتخاب‌شده بیمار",
-                                modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
-                                contentScale = ContentScale.Fit
-                            )
-                        } else {
-                            Box(
-                                modifier = Modifier.fillMaxWidth().height(210.dp).background(DarkBackground, RoundedCornerShape(12.dp)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text("هنوز عکسی انتخاب نشده است", color = MutedText)
-                            }
-                        }
-                        imageError?.let {
-                            Spacer(Modifier.height(8.dp))
-                            Text(it, color = Color(0xFFFF8A80), fontSize = 12.sp)
-                        }
-                    }
+                Text("تنظیمات طراحی", color = Mint, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                SliderRow("عرض قوس دندانی", toothWidth, { toothWidth = it }, .35f..1f)
+                SliderRow("ارتفاع دندان‌ها", toothHeight, { toothHeight = it }, .25f..0.9f)
+                SliderRow("موقعیت عمودی", verticalPosition, { verticalPosition = it }, .50f..0.92f)
+                SliderRow("خط وسط صورت", midline, { midline = it }, .35f..0.65f)
+                SliderRow("روشنایی رنگ دندان", brightness, { brightness = it }, .65f..1f)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = showGuides, onCheckedChange = { showGuides = it }, colors = CheckboxDefaults.colors(checkedColor = Mint))
+                    Text("نمایش خط وسط و خطوط راهنما", color = Color.White)
                 }
-
-                Spacer(Modifier.height(16.dp))
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = PanelColor),
-                    shape = RoundedCornerShape(18.dp)
-                ) {
-                    Column(Modifier.padding(16.dp)) {
-                        Text("مراحل طراحی لبخند", color = AccentColor, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.height(8.dp))
-                        Text("۱. ثبت عکس بیمار و انتخاب تصویر\n۲. بررسی و ترسیم خطوط راهنمای چهره\n۳. طراحی و شبیه‌سازی فرم دندان‌ها\n۴. مقایسه قبل و بعد و ذخیره پرونده", color = MainText, lineHeight = 25.sp)
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            "توجه: در این نسخه انتخاب و نمایش عکس فعال است. تحلیل خودکار چهره و شبیه‌سازی واقعی دندان هنوز پیاده‌سازی نشده و این برنامه ابزار تشخیصی یا جایگزین قضاوت بالینی نیست.",
-                            color = MutedText,
-                            fontSize = 11.sp,
-                            lineHeight = 17.sp
-                        )
-                    }
+                OutlinedButton(onClick = { toothWidth = .72f; toothHeight = .58f; verticalPosition = .72f; midline = .50f; brightness = .92f; showGuides = true }, modifier = Modifier.fillMaxWidth()) {
+                    Text("بازنشانی تنظیمات", color = Mint)
                 }
-                Spacer(Modifier.height(20.dp))
-                Text("Smile Design Studio • Version 1.0", color = AccentColor, fontSize = 11.sp)
+                Spacer(Modifier.height(12.dp))
+                Text("توجه: این نسخه ابزار شبیه‌سازی دستی و آموزشی است؛ تشخیص خودکار چهره، تعیین خودکار لبه لب و طراحی هوشمند هنوز در آن وجود ندارد. نتیجه را پیش از هر تصمیم درمانی با معاینه و رکوردهای استاندارد تطبیق دهید.", color = Color(0xFFFFD18A), fontSize = 12.sp, lineHeight = 18.sp)
             }
+        }
+    }
+}
+
+@Composable
+private fun SliderRow(label: String, value: Float, onValue: (Float) -> Unit, range: ClosedFloatingPointRange<Float>) {
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(label, color = Color.White, fontSize = 13.sp)
+            Text("${(value * 100).toInt()}%", color = Mint, fontSize = 12.sp)
+        }
+        Slider(value = value, onValueChange = onValue, valueRange = range, colors = SliderDefaults.colors(thumbColor = Mint, activeTrackColor = Mint))
+    }
+}
+
+@Composable
+private fun SmilePreview(bitmap: Bitmap, width: Float, height: Float, vertical: Float, midline: Float, brightness: Float, guides: Boolean) {
+    Canvas(Modifier.fillMaxWidth().heightIn(min = 260.dp, max = 470.dp)) {
+        val image = bitmap.asImageBitmap()
+        val scale = min(size.width / bitmap.width, size.height / bitmap.height)
+        val drawnW = bitmap.width * scale
+        val drawnH = bitmap.height * scale
+        val left = (size.width - drawnW) / 2f
+        val top = (size.height - drawnH) / 2f
+        drawImage(image, dstOffset = androidx.compose.ui.unit.IntOffset(left.toInt(), top.toInt()), dstSize = androidx.compose.ui.unit.IntSize(drawnW.toInt(), drawnH.toInt()))
+        val centerX = left + drawnW * midline
+        val centerY = top + drawnH * vertical
+        val archWidth = drawnW * width * .62f
+        val toothH = drawnH * height * .19f
+        val count = 8
+        val toothW = archWidth / 8.4f
+        val base = centerY
+        // Upper anterior teeth overlay: central incisors, lateral incisors and canines/premolars.
+        for (i in 0 until count) {
+            val relative = i - 3.5f
+            val x = centerX + relative * toothW * 0.96f - toothW * .46f
+            val taper = 1f - kotlin.math.abs(relative) * .075f
+            val h = toothH * taper
+            val w = toothW * (if (kotlin.math.abs(relative) < 1f) 1.08f else .88f)
+            val y = base + kotlin.math.abs(relative) * toothH * .055f
+            val path = Path().apply {
+                moveTo(x + w * .12f, y)
+                quadraticTo(x + w * .5f, y - h * .10f, x + w * .88f, y)
+                quadraticTo(x + w * 1.02f, y + h * .58f, x + w * .82f, y + h * .92f)
+                quadraticTo(x + w * .5f, y + h * 1.04f, x + w * .18f, y + h * .92f)
+                quadraticTo(x - w * .02f, y + h * .58f, x + w * .12f, y)
+                close()
+            }
+            val shade = (brightness * 255).toInt().coerceIn(0, 255)
+            drawPath(path, Color(shade, shade, (shade * .97f).toInt().coerceIn(0,255), 235))
+            drawPath(path, Color(0xFF9D9586).copy(alpha = .75f), style = Stroke(width = 1.2f))
+        }
+        if (guides) {
+            drawLine(Mint.copy(alpha = .9f), androidx.compose.ui.geometry.Offset(centerX, top), androidx.compose.ui.geometry.Offset(centerX, top + drawnH), strokeWidth = 1.5f)
+            drawLine(Color.Yellow.copy(alpha = .8f), androidx.compose.ui.geometry.Offset(left, base), androidx.compose.ui.geometry.Offset(left + drawnW, base), strokeWidth = 1.2f)
         }
     }
 }
