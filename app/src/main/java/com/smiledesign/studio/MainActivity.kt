@@ -88,6 +88,9 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
     var showGuides by remember { mutableStateOf(true) }
     var patientName by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
+    val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { captured ->
+        if (captured != null) { bitmap = captured; imageError = null }
+    }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             imageLoading = true
@@ -120,6 +123,7 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
                 Button(onClick = { launcher.launch(arrayOf("image/*")) }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Mint), shape = RoundedCornerShape(12.dp)) {
                     Text(if (bitmap == null) "انتخاب عکس بیمار" else "تغییر عکس بیمار", color = Navy, fontWeight = FontWeight.Bold)
                 }
+                OutlinedButton(onClick = { cameraLauncher.launch(null) }, modifier = Modifier.fillMaxWidth(), enabled = !imageLoading) { Text("عکس‌برداری با دوربین", color = Mint) }
                 if (imageLoading) { LinearProgressIndicator(Modifier.fillMaxWidth(), color = Mint) }
                 imageError?.let { Text(it, color = Color(0xFFFF8A80), fontSize = 12.sp, lineHeight = 18.sp) }
                 Spacer(Modifier.height(12.dp))
