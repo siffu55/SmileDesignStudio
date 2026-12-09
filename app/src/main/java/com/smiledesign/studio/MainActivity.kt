@@ -101,6 +101,8 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
     val toothWidthFactors = remember { mutableStateListOf(1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f) }
     val toothHeightFactors = remember { mutableStateListOf(1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f) }
     val toothRotations = remember { mutableStateListOf(0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f) }
+    val toothXOffsets = remember { mutableStateListOf(0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f) }
+    val toothYOffsets = remember { mutableStateListOf(0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f) }
     var selectedTooth by remember { mutableIntStateOf(2) }
     var patientName by remember { mutableStateOf("") }
     var mouthPoints by remember { mutableStateOf<List<PointF>>(emptyList()) }
@@ -202,7 +204,7 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
                     if (current == null) {
                         Text("ابتدا عکس روبه‌رو و واضح بیمار را انتخاب کنید", color = Color.White, modifier = Modifier.padding(24.dp))
                     } else {
-                        SmilePreview(current, toothWidth, toothHeight, verticalPosition, midline, brightness, showGuides, mouthPoints, vitaShade, toothWidthFactors, toothHeightFactors, toothRotations)
+                        SmilePreview(current, toothWidth, toothHeight, verticalPosition, midline, brightness, showGuides, mouthPoints, vitaShade, toothWidthFactors, toothHeightFactors, toothRotations, toothXOffsets, toothYOffsets)
                     }
                 }
                                 Button(
@@ -241,7 +243,9 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
                 SliderRow("عرض دندان ${listOf("13", "12", "11", "21", "22", "23", "24", "25")[selectedTooth]}", toothWidthFactors[selectedTooth], { toothWidthFactors[selectedTooth] = it }, .65f..1.35f)
                 SliderRow("طول دندان ${listOf("13", "12", "11", "21", "22", "23", "24", "25")[selectedTooth]}", toothHeightFactors[selectedTooth], { toothHeightFactors[selectedTooth] = it }, .65f..1.35f)
                 SliderRow("چرخش دندان (درجه)", (toothRotations[selectedTooth] + 15f) / 30f, { toothRotations[selectedTooth] = it * 30f - 15f }, 0f..1f)
-                OutlinedButton(onClick = { toothWidthFactors.indices.forEach { toothWidthFactors[it] = 1f; toothHeightFactors[it] = 1f; toothRotations[it] = 0f } }, modifier = Modifier.fillMaxWidth()) { Text("بازنشانی فرم دندان‌ها", color = Mint) }
+                SliderRow("جابجایی افقی دندان", toothXOffsets[selectedTooth] + .5f, { toothXOffsets[selectedTooth] = it - .5f }, 0f..1f)
+                SliderRow("جابجایی عمودی دندان", toothYOffsets[selectedTooth] + .5f, { toothYOffsets[selectedTooth] = it - .5f }, 0f..1f)
+                OutlinedButton(onClick = { toothWidthFactors.indices.forEach { toothWidthFactors[it] = 1f; toothHeightFactors[it] = 1f; toothRotations[it] = 0f; toothXOffsets[it] = 0f; toothYOffsets[it] = 0f } }, modifier = Modifier.fillMaxWidth()) { Text("بازنشانی فرم دندان‌ها", color = Mint) }
                 SliderRow("عرض قوس دندانی", toothWidth, { toothWidth = it }, .35f..1f)
                 SliderRow("ارتفاع دندان‌ها", toothHeight, { toothHeight = it }, .25f..0.9f)
                 SliderRow("موقعیت عمودی", verticalPosition, { verticalPosition = it }, .50f..0.92f)
@@ -270,7 +274,7 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
     }
 }
 
-private fun renderDesign(source: Bitmap, width: Float, height: Float, vertical: Float, midline: Float, brightness: Float, shadeName: String, mouthPoints: List<PointF>, widthFactors: List<Float>, heightFactors: List<Float>, rotations: List<Float>): Bitmap {
+private fun renderDesign(source: Bitmap, width: Float, height: Float, vertical: Float, midline: Float, brightness: Float, shadeName: String, mouthPoints: List<PointF>, widthFactors: List<Float>, heightFactors: List<Float>, rotations: List<Float>, xOffsets: List<Float>, yOffsets: List<Float>): Bitmap {
     val result = source.copy(Bitmap.Config.ARGB_8888, true)
     val canvas = android.graphics.Canvas(result)
     val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { style = android.graphics.Paint.Style.FILL }
@@ -301,11 +305,11 @@ private fun renderDesign(source: Bitmap, width: Float, height: Float, vertical: 
     paint.alpha = 245
     for (i in 0 until 8) {
         val relative = i - 3.5f
-        val x = centerX + relative * toothWidth * .96f - toothWidth * .46f
+        val x = centerX + relative * toothWidth * .96f - toothWidth * .46f + xOffsets[i] * toothWidth
         val taper = 1f - kotlin.math.abs(relative) * .075f
         val h = toothHeight * taper * heightFactors[i]
         val w = toothWidth * (if (kotlin.math.abs(relative) < 1f) 1.08f else .88f) * widthFactors[i]
-        val y = centerY + kotlin.math.abs(relative) * toothHeight * .055f
+        val y = centerY + kotlin.math.abs(relative) * toothHeight * .055f + yOffsets[i] * toothHeight
         val p = android.graphics.Path().apply {
             moveTo(x+w*.12f,y)
             quadTo(x+w*.5f,y-h*.10f,x+w*.88f,y)
@@ -340,7 +344,7 @@ private fun SliderRow(label: String, value: Float, onValue: (Float) -> Unit, ran
 }
 
 @Composable
-private fun SmilePreview(bitmap: Bitmap, width: Float, height: Float, vertical: Float, midline: Float, brightness: Float, guides: Boolean, mouthPoints: List<PointF>, vitaShade: String, widthFactors: List<Float>, heightFactors: List<Float>, rotations: List<Float>) {
+private fun SmilePreview(bitmap: Bitmap, width: Float, height: Float, vertical: Float, midline: Float, brightness: Float, guides: Boolean, mouthPoints: List<PointF>, vitaShade: String, widthFactors: List<Float>, heightFactors: List<Float>, rotations: List<Float>, xOffsets: List<Float>, yOffsets: List<Float>) {
     Canvas(Modifier.fillMaxWidth().fillMaxHeight()) {
         val image = bitmap.asImageBitmap()
         val scale = min(size.width / bitmap.width, size.height / bitmap.height)
@@ -364,11 +368,11 @@ private fun SmilePreview(bitmap: Bitmap, width: Float, height: Float, vertical: 
         // Upper anterior teeth overlay: central incisors, lateral incisors and canines/premolars.
         for (i in 0 until count) {
             val relative = i - 3.5f
-            val x = centerX + relative * toothW * 0.96f - toothW * .46f
+            val x = centerX + relative * toothW * 0.96f - toothW * .46f + xOffsets[i] * toothW
             val taper = 1f - kotlin.math.abs(relative) * .075f
             val h = toothH * taper * heightFactors[i]
             val w = toothW * (if (kotlin.math.abs(relative) < 1f) 1.08f else .88f) * widthFactors[i]
-            val y = base + kotlin.math.abs(relative) * toothH * .055f
+            val y = base + kotlin.math.abs(relative) * toothH * .055f + yOffsets[i] * toothH
             val path = Path().apply {
                 moveTo(x + w * .12f, y)
                 quadraticTo(x + w * .5f, y - h * .10f, x + w * .88f, y)
