@@ -90,6 +90,8 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
     var verticalPosition by remember { mutableFloatStateOf(0.72f) }
     var midline by remember { mutableFloatStateOf(0.50f) }
     var brightness by remember { mutableFloatStateOf(0.92f) }
+    var vitaShade by remember { mutableStateOf("A2") }
+    var shadeMenu by remember { mutableStateOf(false) }
     var showGuides by remember { mutableStateOf(true) }
     var patientName by remember { mutableStateOf("") }
     var mouthPoints by remember { mutableStateOf<List<PointF>>(emptyList()) }
@@ -171,7 +173,7 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
                     if (current == null) {
                         Text("ابتدا عکس روبه‌رو و واضح بیمار را انتخاب کنید", color = Color.White, modifier = Modifier.padding(24.dp))
                     } else {
-                        SmilePreview(current, toothWidth, toothHeight, verticalPosition, midline, brightness, showGuides, mouthPoints)
+                        SmilePreview(current, toothWidth, toothHeight, verticalPosition, midline, brightness, showGuides, mouthPoints, vitaShade)
                     }
                 }
                 Spacer(Modifier.height(16.dp))
@@ -180,6 +182,15 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
                 SliderRow("ارتفاع دندان‌ها", toothHeight, { toothHeight = it }, .25f..0.9f)
                 SliderRow("موقعیت عمودی", verticalPosition, { verticalPosition = it }, .50f..0.92f)
                 SliderRow("خط وسط صورت", midline, { midline = it }, .35f..0.65f)
+                Text("انتخاب رنگ دندان (VITA)", color = Color.White, fontSize = 13.sp)
+                Box {
+                    OutlinedButton(onClick = { shadeMenu = true }) { Text("رنگ انتخابی: $vitaShade", color = Mint) }
+                    DropdownMenu(expanded = shadeMenu, onDismissRequest = { shadeMenu = false }) {
+                        listOf("A1", "A2", "A3", "A3.5", "A4", "B1", "B2", "C1").forEach { option ->
+                            DropdownMenuItem(text = { Text(option) }, onClick = { vitaShade = option; shadeMenu = false })
+                        }
+                    }
+                }
                 SliderRow("روشنایی رنگ دندان", brightness, { brightness = it }, .65f..1f)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = showGuides, onCheckedChange = { showGuides = it }, colors = CheckboxDefaults.colors(checkedColor = Mint))
@@ -207,7 +218,7 @@ private fun SliderRow(label: String, value: Float, onValue: (Float) -> Unit, ran
 }
 
 @Composable
-private fun SmilePreview(bitmap: Bitmap, width: Float, height: Float, vertical: Float, midline: Float, brightness: Float, guides: Boolean, mouthPoints: List<PointF>) {
+private fun SmilePreview(bitmap: Bitmap, width: Float, height: Float, vertical: Float, midline: Float, brightness: Float, guides: Boolean, mouthPoints: List<PointF>, vitaShade: String) {
     Canvas(Modifier.fillMaxWidth().fillMaxHeight()) {
         val image = bitmap.asImageBitmap()
         val scale = min(size.width / bitmap.width, size.height / bitmap.height)
@@ -244,8 +255,19 @@ private fun SmilePreview(bitmap: Bitmap, width: Float, height: Float, vertical: 
                 quadraticTo(x - w * .02f, y + h * .58f, x + w * .12f, y)
                 close()
             }
-            val shade = (brightness * 255).toInt().coerceIn(0, 255)
-            drawPath(path, Color(shade, shade, (shade * .97f).toInt().coerceIn(0,255), 235))
+            val baseShade = when (vitaShade) {
+                "A1" -> Color(0xFFFFF8E8)
+                "A2" -> Color(0xFFF4EBD5)
+                "A3" -> Color(0xFFE9DCC0)
+                "A3.5" -> Color(0xFFE0D0B0)
+                "A4" -> Color(0xFFD4C19D)
+                "B1" -> Color(0xFFFFFBEF)
+                "B2" -> Color(0xFFF3EAD0)
+                "C1" -> Color(0xFFE2D7C2)
+                else -> Color(0xFFF4EBD5)
+            }
+            val toothColor = Color((baseShade.red * brightness).coerceIn(0f, 1f), (baseShade.green * brightness).coerceIn(0f, 1f), (baseShade.blue * brightness).coerceIn(0f, 1f), .96f)
+            drawPath(path, toothColor)
             drawPath(path, Color(0xFF9D9586).copy(alpha = .75f), style = Stroke(width = 1.2f))
         }
         if (detected) {
