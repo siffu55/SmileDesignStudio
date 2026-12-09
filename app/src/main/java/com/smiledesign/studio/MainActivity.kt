@@ -30,15 +30,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -218,7 +216,7 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
                         val source = bitmap
                         if (source != null) {
                             try {
-                                val output = renderDesign(source, toothWidth, toothHeight, verticalPosition, midline, brightness, vitaShade, mouthPoints, toothWidthFactors, toothHeightFactors, toothRotations)
+                                val output = renderDesign(source, toothWidth, toothHeight, verticalPosition, midline, brightness, vitaShade, mouthPoints, toothWidthFactors, toothHeightFactors, toothRotations, toothXOffsets, toothYOffsets, zoom, panX, panY)
                                 val values = ContentValues().apply {
                                     put(MediaStore.Images.Media.DISPLAY_NAME, "SmileDesign_${System.currentTimeMillis()}.png")
                                     put(MediaStore.Images.Media.MIME_TYPE, "image/png")
@@ -239,6 +237,11 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
 
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { OutlinedButton(onClick = { zoom = (zoom / 1.2f).coerceAtLeast(1f); if (zoom == 1f) { panX = 0f; panY = 0f } }, modifier = Modifier.weight(1f)) { Text("کوچک‌نمایی", color = Mint) }; OutlinedButton(onClick = { zoom = (zoom * 1.2f).coerceAtMost(4f) }, modifier = Modifier.weight(1f)) { Text("بزرگ‌نمایی", color = Mint) }; OutlinedButton(onClick = { zoom = 1f; panX = 0f; panY = 0f }, modifier = Modifier.weight(1f)) { Text("مرکز", color = Mint) } }
                 Spacer(Modifier.height(16.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { zoom = (zoom / 1.2f).coerceAtLeast(1f); if (zoom == 1f) { panX = 0f; panY = 0f } }, modifier = Modifier.weight(1f)) { Text("−", color = Mint) }
+                    OutlinedButton(onClick = { zoom = (zoom * 1.2f).coerceAtMost(4f) }, modifier = Modifier.weight(1f)) { Text("+", color = Mint) }
+                    OutlinedButton(onClick = { zoom = 1f; panX = 0f; panY = 0f }, modifier = Modifier.weight(1f)) { Text("بازنشانی بزرگ‌نمایی", color = Mint) }
+                }
                 Text("تنظیمات طراحی", color = Mint, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                 Text("اصلاح مستقل دندان‌ها", color = Mint, fontWeight = FontWeight.Bold, fontSize = 17.sp)
                 Text("دندان مورد نظر را انتخاب کنید؛ تغییرات فقط روی همان دندان اعمال می‌شود.", color = Color.LightGray, fontSize = 12.sp)
@@ -275,7 +278,7 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
                     Text("بازنشانی تنظیمات", color = Mint)
                 }
                 Spacer(Modifier.height(12.dp))
-                Text("توجه: این نسخه ابزار شبیه‌سازی دستی و آموزشی است؛ تشخیص خودکار چهره، تعیین خودکار لبه لب و طراحی هوشمند هنوز در آن وجود ندارد. نتیجه را پیش از هر تصمیم درمانی با معاینه و رکوردهای استاندارد تطبیق دهید.", color = Color(0xFFFFD18A), fontSize = 12.sp, lineHeight = 18.sp)
+                Text("توجه: این نسخه ابزار شبیه‌سازی دستی و آموزشی به‌همراه استخراج خطوط لب با تشخیص چهره است؛ تشخیص مستقل تک‌تک دندان‌ها و طراحی هوشمند هنوز فعال نیست. نتیجه را پیش از هر تصمیم درمانی با معاینه و رکوردهای استاندارد تطبیق دهید.", color = Color(0xFFFFD18A), fontSize = 12.sp, lineHeight = 18.sp)
             }
         }
     }
@@ -356,7 +359,7 @@ private fun SliderRow(label: String, value: Float, onValue: (Float) -> Unit, ran
 
 @Composable
 private fun SmilePreview(bitmap: Bitmap, width: Float, height: Float, vertical: Float, midline: Float, brightness: Float, guides: Boolean, mouthPoints: List<PointF>, vitaShade: String, widthFactors: List<Float>, heightFactors: List<Float>, rotations: List<Float>, xOffsets: List<Float>, yOffsets: List<Float>, zoom: Float, panX: Float, panY: Float) {
-    Canvas(Modifier.fillMaxWidth().fillMaxHeight().pointerInput(Unit) { detectDragGestures { change, drag -> change.consume(); panX += drag.x; panY += drag.y } }) {
+    Canvas(Modifier.fillMaxWidth().fillMaxHeight()) {
         val image = bitmap.asImageBitmap()
         val scale = min(size.width / bitmap.width, size.height / bitmap.height) * zoom
         val drawnW = bitmap.width * scale
