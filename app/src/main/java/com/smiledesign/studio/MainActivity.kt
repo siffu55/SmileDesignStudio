@@ -7,6 +7,10 @@ import android.os.Build
 import android.net.Uri
 import android.os.Bundle
 import android.graphics.PointF
+import android.content.ContentValues
+import android.content.Context
+import android.provider.MediaStore
+import android.widget.Toast
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.face.FaceContour
 import com.google.mlkit.vision.face.FaceDetection
@@ -98,6 +102,7 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
     var analysisStatus by remember { mutableStateOf("تحلیل چهره هنوز انجام نشده است") }
     var analyzing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
     val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { captured ->
         if (captured != null) { bitmap = captured; imageError = null }
     }
@@ -176,6 +181,30 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
                         SmilePreview(current, toothWidth, toothHeight, verticalPosition, midline, brightness, showGuides, mouthPoints, vitaShade)
                     }
                 }
+                                Button(
+                    onClick = {
+                        val source = bitmap
+                        if (source != null) {
+                            try {
+                                val output = renderDesign(source, toothWidth, toothHeight, verticalPosition, midline, brightness, vitaShade, mouthPoints)
+                                val values = ContentValues().apply {
+                                    put(MediaStore.Images.Media.DISPLAY_NAME, "SmileDesign_${System.currentTimeMillis()}.png")
+                                    put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                                    put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/SmileDesignStudio")
+                                }
+                                val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                                if (uri != null) context.contentResolver.openOutputStream(uri)?.use { output.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                                Toast.makeText(context, if (uri != null) "تصویر طراحی در گالری ذخیره شد" else "ذخیره تصویر ناموفق بود", Toast.LENGTH_LONG).show()
+                            } catch (error: Exception) {
+                                Toast.makeText(context, "خطا در ذخیره: ${error.localizedMessage}", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = bitmap != null,
+                    colors = ButtonDefaults.buttonColors(containerColor = Mint)
+                ) { Text("ذخیره تصویر طراحی در گالری", color = Navy, fontWeight = FontWeight.Bold) }
+
                 Spacer(Modifier.height(16.dp))
                 Text("تنظیمات طراحی", color = Mint, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                 SliderRow("عرض قوس دندانی", toothWidth, { toothWidth = it }, .35f..1f)
@@ -204,6 +233,61 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
             }
         }
     }
+}
+
+private fun renderDesign(source: Bitmap, width: Float, height: Float, vertical: Float, midline: Float, brightness: Float, shadeName: String, mouthPoints: List<PointF>): Bitmap {
+    val result = source.copy(Bitmap.Config.ARGB_8888, true)
+    val canvas = android.graphics.Canvas(result)
+    val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { style = android.graphics.Paint.Style.FILL }
+    val detected = mouthPoints.size >= 6
+    val left = if (detected) mouthPoints.minOf { it.x } else result.width * midline - result.width * width * .31f
+    val right = if (detected) mouthPoints.maxOf { it.x } else result.width * midline + result.width * width * .31f
+    val top = if (detected) mouthPoints.minOf { it.y } else result.height * vertical
+    val bottom = if (detected) mouthPoints.maxOf { it.y } else result.height * vertical + result.height * .08f
+    val centerX = (left + right) / 2f
+    val centerY = top * .72f + bottom * .28f
+    val archWidth = if (detected) (right - left) * .94f else result.width * width * .62f
+    val toothHeight = result.height * height * .19f
+    val toothWidth = archWidth / 8.4f
+    val baseColor = when (shadeName) {
+        "A1" -> android.graphics.Color.rgb(255,248,232)
+        "A2" -> android.graphics.Color.rgb(244,235,213)
+        "A3" -> android.graphics.Color.rgb(233,220,192)
+        "A3.5" -> android.graphics.Color.rgb(224,208,176)
+        "A4" -> android.graphics.Color.rgb(212,193,157)
+        "B1" -> android.graphics.Color.rgb(255,251,239)
+        "B2" -> android.graphics.Color.rgb(243,234,208)
+        "C1" -> android.graphics.Color.rgb(226,215,194)
+        else -> android.graphics.Color.rgb(244,235,213)
+    }
+    val factor = brightness.coerceIn(.65f, 1f)
+    val color = android.graphics.Color.rgb((android.graphics.Color.red(baseColor)*factor).toInt(), (android.graphics.Color.green(baseColor)*factor).toInt(), (android.graphics.Color.blue(baseColor)*factor).toInt())
+    paint.color = color
+    paint.alpha = 245
+    for (i in 0 until 8) {
+        val relative = i - 3.5f
+        val x = centerX + relative * toothWidth * .96f - toothWidth * .46f
+        val taper = 1f - kotlin.math.abs(relative) * .075f
+        val h = toothHeight * taper
+        val w = toothWidth * (if (kotlin.math.abs(relative) < 1f) 1.08f else .88f)
+        val y = centerY + kotlin.math.abs(relative) * toothHeight * .055f
+        val p = android.graphics.Path().apply {
+            moveTo(x+w*.12f,y)
+            quadTo(x+w*.5f,y-h*.10f,x+w*.88f,y)
+            quadTo(x+w*1.02f,y+h*.58f,x+w*.82f,y+h*.92f)
+            quadTo(x+w*.5f,y+h*1.04f,x+w*.18f,y+h*.92f)
+            quadTo(x-w*.02f,y+h*.58f,x+w*.12f,y)
+            close()
+        }
+        canvas.drawPath(p, paint)
+        paint.style = android.graphics.Paint.Style.STROKE
+        paint.strokeWidth = (result.width / 1200f).coerceAtLeast(1f)
+        paint.color = android.graphics.Color.argb(190,157,149,134)
+        canvas.drawPath(p, paint)
+        paint.style = android.graphics.Paint.Style.FILL
+        paint.color = color
+    }
+    return result
 }
 
 @Composable
