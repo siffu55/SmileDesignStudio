@@ -86,6 +86,7 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
     var midline by remember { mutableFloatStateOf(0.50f) }
     var brightness by remember { mutableFloatStateOf(0.92f) }
     var showGuides by remember { mutableStateOf(true) }
+    var patientName by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -114,6 +115,8 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
                 Text("SMILE DESIGN STUDIO", color = Mint, fontSize = 23.sp, fontWeight = FontWeight.Bold)
                 Text("طراحی و شبیه‌سازی دستی لبخند", color = Color.LightGray, fontSize = 14.sp)
                 Spacer(Modifier.height(14.dp))
+                OutlinedTextField(value = patientName, onValueChange = { patientName = it }, modifier = Modifier.fillMaxWidth(), label = { Text("نام یا کد بیمار") }, singleLine = true, colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White, focusedBorderColor = Mint, unfocusedBorderColor = Color.Gray, focusedLabelColor = Mint, unfocusedLabelColor = Color.LightGray))
+                Spacer(Modifier.height(10.dp))
                 Button(onClick = { launcher.launch(arrayOf("image/*")) }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Mint), shape = RoundedCornerShape(12.dp)) {
                     Text(if (bitmap == null) "انتخاب عکس بیمار" else "تغییر عکس بیمار", color = Navy, fontWeight = FontWeight.Bold)
                 }
