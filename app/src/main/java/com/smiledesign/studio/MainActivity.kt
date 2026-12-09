@@ -30,6 +30,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -108,6 +111,9 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
     var mouthPoints by remember { mutableStateOf<List<PointF>>(emptyList()) }
     var analysisStatus by remember { mutableStateOf("تحلیل چهره هنوز انجام نشده است") }
     var analyzing by remember { mutableStateOf(false) }
+    var zoom by remember { mutableFloatStateOf(1f) }
+    var panX by remember { mutableFloatStateOf(0f) }
+    var panY by remember { mutableFloatStateOf(0f) }
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
     var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
@@ -204,7 +210,7 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
                     if (current == null) {
                         Text("ابتدا عکس روبه‌رو و واضح بیمار را انتخاب کنید", color = Color.White, modifier = Modifier.padding(24.dp))
                     } else {
-                        SmilePreview(current, toothWidth, toothHeight, verticalPosition, midline, brightness, showGuides, mouthPoints, vitaShade, toothWidthFactors, toothHeightFactors, toothRotations, toothXOffsets, toothYOffsets)
+                        SmilePreview(current, toothWidth, toothHeight, verticalPosition, midline, brightness, showGuides, mouthPoints, vitaShade, toothWidthFactors, toothHeightFactors, toothRotations, toothXOffsets, toothYOffsets, zoom, panX, panY)
                     }
                 }
                                 Button(
@@ -231,6 +237,7 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
                     colors = ButtonDefaults.buttonColors(containerColor = Mint)
                 ) { Text("ذخیره تصویر طراحی در گالری", color = Navy, fontWeight = FontWeight.Bold) }
 
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { OutlinedButton(onClick = { zoom = (zoom / 1.2f).coerceAtLeast(1f); if (zoom == 1f) { panX = 0f; panY = 0f } }, modifier = Modifier.weight(1f)) { Text("کوچک‌نمایی", color = Mint) }; OutlinedButton(onClick = { zoom = (zoom * 1.2f).coerceAtMost(4f) }, modifier = Modifier.weight(1f)) { Text("بزرگ‌نمایی", color = Mint) }; OutlinedButton(onClick = { zoom = 1f; panX = 0f; panY = 0f }, modifier = Modifier.weight(1f)) { Text("مرکز", color = Mint) } }
                 Spacer(Modifier.height(16.dp))
                 Text("تنظیمات طراحی", color = Mint, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                 Text("اصلاح مستقل دندان‌ها", color = Mint, fontWeight = FontWeight.Bold, fontSize = 17.sp)
@@ -274,9 +281,12 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
     }
 }
 
-private fun renderDesign(source: Bitmap, width: Float, height: Float, vertical: Float, midline: Float, brightness: Float, shadeName: String, mouthPoints: List<PointF>, widthFactors: List<Float>, heightFactors: List<Float>, rotations: List<Float>, xOffsets: List<Float>, yOffsets: List<Float>): Bitmap {
+private fun renderDesign(source: Bitmap, width: Float, height: Float, vertical: Float, midline: Float, brightness: Float, shadeName: String, mouthPoints: List<PointF>, widthFactors: List<Float>, heightFactors: List<Float>, rotations: List<Float>, xOffsets: List<Float>, yOffsets: List<Float>, zoom: Float, panX: Float, panY: Float): Bitmap {
     val result = source.copy(Bitmap.Config.ARGB_8888, true)
     val canvas = android.graphics.Canvas(result)
+    canvas.save()
+    canvas.translate(panX, panY)
+    canvas.scale(zoom, zoom, result.width / 2f, result.height / 2f)
     val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { style = android.graphics.Paint.Style.FILL }
     val detected = mouthPoints.size >= 6
     val left = if (detected) mouthPoints.minOf { it.x } else result.width * midline - result.width * width * .31f
@@ -329,6 +339,7 @@ private fun renderDesign(source: Bitmap, width: Float, height: Float, vertical: 
         paint.style = android.graphics.Paint.Style.FILL
         paint.color = color
     }
+    canvas.restore()
     return result
 }
 
@@ -344,14 +355,14 @@ private fun SliderRow(label: String, value: Float, onValue: (Float) -> Unit, ran
 }
 
 @Composable
-private fun SmilePreview(bitmap: Bitmap, width: Float, height: Float, vertical: Float, midline: Float, brightness: Float, guides: Boolean, mouthPoints: List<PointF>, vitaShade: String, widthFactors: List<Float>, heightFactors: List<Float>, rotations: List<Float>, xOffsets: List<Float>, yOffsets: List<Float>) {
-    Canvas(Modifier.fillMaxWidth().fillMaxHeight()) {
+private fun SmilePreview(bitmap: Bitmap, width: Float, height: Float, vertical: Float, midline: Float, brightness: Float, guides: Boolean, mouthPoints: List<PointF>, vitaShade: String, widthFactors: List<Float>, heightFactors: List<Float>, rotations: List<Float>, xOffsets: List<Float>, yOffsets: List<Float>, zoom: Float, panX: Float, panY: Float) {
+    Canvas(Modifier.fillMaxWidth().fillMaxHeight().pointerInput(Unit) { detectDragGestures { change, drag -> change.consume(); panX += drag.x; panY += drag.y } }) {
         val image = bitmap.asImageBitmap()
-        val scale = min(size.width / bitmap.width, size.height / bitmap.height)
+        val scale = min(size.width / bitmap.width, size.height / bitmap.height) * zoom
         val drawnW = bitmap.width * scale
         val drawnH = bitmap.height * scale
-        val left = (size.width - drawnW) / 2f
-        val top = (size.height - drawnH) / 2f
+        val left = (size.width - drawnW) / 2f + panX
+        val top = (size.height - drawnH) / 2f + panY
         drawImage(image, dstOffset = androidx.compose.ui.unit.IntOffset(left.toInt(), top.toInt()), dstSize = androidx.compose.ui.unit.IntSize(drawnW.toInt(), drawnH.toInt()))
         val detected = mouthPoints.size >= 6
         val mouthLeft = if (detected) mouthPoints.minOf { it.x } else bitmap.width * midline - bitmap.width * width * .31f
