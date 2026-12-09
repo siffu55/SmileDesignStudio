@@ -103,8 +103,27 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
     var analyzing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
-    val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { captured ->
-        if (captured != null) { bitmap = captured; imageError = null }
+    var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
+    val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
+        val uri = pendingCameraUri
+        if (success && uri != null) {
+            imageLoading = true
+            scope.launch {
+                try { bitmap = loadImage(uri); imageError = null }
+                catch (e: Exception) { imageError = "خواندن عکس دوربین ناموفق بود: " + (e.localizedMessage ?: "خطای فایل") }
+                finally { imageLoading = false }
+            }
+        }
+    }
+    fun captureFullResolution() {
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, "SmilePatient_" + System.currentTimeMillis() + ".jpg")
+            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+            put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/SmileDesignStudio")
+        }
+        val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+        if (uri != null) { pendingCameraUri = uri; cameraLauncher.launch(uri) }
+        else imageError = "آماده‌سازی فایل دوربین ناموفق بود."
     }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -138,7 +157,7 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
                 Button(onClick = { launcher.launch(arrayOf("image/*")) }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Mint), shape = RoundedCornerShape(12.dp)) {
                     Text(if (bitmap == null) "انتخاب عکس بیمار" else "تغییر عکس بیمار", color = Navy, fontWeight = FontWeight.Bold)
                 }
-                OutlinedButton(onClick = { cameraLauncher.launch(null) }, modifier = Modifier.fillMaxWidth(), enabled = !imageLoading) { Text("عکس‌برداری با دوربین", color = Mint) }
+                OutlinedButton(onClick = { captureFullResolution() }, modifier = Modifier.fillMaxWidth(), enabled = !imageLoading) { Text("عکس‌برداری با دوربین", color = Mint) }
                 Button(onClick = {
                     val source = bitmap
                     if (source != null && !analyzing) {
