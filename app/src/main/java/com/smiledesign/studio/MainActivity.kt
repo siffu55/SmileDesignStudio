@@ -6,6 +6,11 @@ import android.graphics.ImageDecoder
 import android.os.Build
 import android.net.Uri
 import android.os.Bundle
+import android.graphics.PointF
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.face.FaceContour
+import com.google.mlkit.vision.face.FaceDetection
+import com.google.mlkit.vision.face.FaceDetectorOptions
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -87,6 +92,9 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
     var brightness by remember { mutableFloatStateOf(0.92f) }
     var showGuides by remember { mutableStateOf(true) }
     var patientName by remember { mutableStateOf("") }
+    var mouthPoints by remember { mutableStateOf<List<PointF>>(emptyList()) }
+    var analysisStatus by remember { mutableStateOf("تحلیل چهره هنوز انجام نشده است") }
+    var analyzing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { captured ->
         if (captured != null) { bitmap = captured; imageError = null }
@@ -124,6 +132,37 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
                     Text(if (bitmap == null) "انتخاب عکس بیمار" else "تغییر عکس بیمار", color = Navy, fontWeight = FontWeight.Bold)
                 }
                 OutlinedButton(onClick = { cameraLauncher.launch(null) }, modifier = Modifier.fillMaxWidth(), enabled = !imageLoading) { Text("عکس‌برداری با دوربین", color = Mint) }
+                Button(onClick = {
+                    val source = bitmap
+                    if (source != null && !analyzing) {
+                        analyzing = true
+                        analysisStatus = "در حال تحلیل چهره روی دستگاه..."
+                        val options = FaceDetectorOptions.Builder().setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_ACCURATE).setContourMode(FaceDetectorOptions.CONTOUR_MODE_ALL).build()
+                        val detector = FaceDetection.getClient(options)
+                        detector.process(InputImage.fromBitmap(source, 0)).addOnSuccessListener { faces ->
+                            val face = faces.maxByOrNull { it.boundingBox.width() * it.boundingBox.height() }
+                            if (face == null) {
+                                mouthPoints = emptyList()
+                                analysisStatus = "چهره پیدا نشد؛ عکس روبه‌رو و روشن انتخاب کنید."
+                            } else {
+                                val upper = face.getContour(FaceContour.UPPER_LIP_TOP)?.points.orEmpty()
+                                val lower = face.getContour(FaceContour.LOWER_LIP_BOTTOM)?.points.orEmpty()
+                                mouthPoints = upper + lower
+                                analysisStatus = if (mouthPoints.size >= 6) "چهره و مرز لب شناسایی شد؛ طراحی را با کنترل‌ها تنظیم کنید." else "چهره شناسایی شد؛ برای استخراج لب عکس لبخند واضح‌تری انتخاب کنید."
+                            }
+                            analyzing = false
+                            detector.close()
+                        }.addOnFailureListener { error ->
+                            analysisStatus = "تحلیل ناموفق: " + (error.localizedMessage ?: "خطای پردازش")
+                            analyzing = false
+                            detector.close()
+                        }
+                    }
+                }, modifier = Modifier.fillMaxWidth(), enabled = bitmap != null && !analyzing, colors = ButtonDefaults.buttonColors(containerColor = Mint)) {
+                    Text(if (analyzing) "در حال تحلیل..." else "تحلیل چهره و خط لب", color = Navy, fontWeight = FontWeight.Bold)
+                }
+                Text(analysisStatus, color = if (mouthPoints.isNotEmpty()) Mint else Color(0xFFFFD18A), fontSize = 12.sp)
+
                 if (imageLoading) { LinearProgressIndicator(Modifier.fillMaxWidth(), color = Mint) }
                 imageError?.let { Text(it, color = Color(0xFFFF8A80), fontSize = 12.sp, lineHeight = 18.sp) }
                 Spacer(Modifier.height(12.dp))
@@ -132,7 +171,7 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
                     if (current == null) {
                         Text("ابتدا عکس روبه‌رو و واضح بیمار را انتخاب کنید", color = Color.White, modifier = Modifier.padding(24.dp))
                     } else {
-                        SmilePreview(current, toothWidth, toothHeight, verticalPosition, midline, brightness, showGuides)
+                        SmilePreview(current, toothWidth, toothHeight, verticalPosition, midline, brightness, showGuides, mouthPoints)
                     }
                 }
                 Spacer(Modifier.height(16.dp))
@@ -168,7 +207,7 @@ private fun SliderRow(label: String, value: Float, onValue: (Float) -> Unit, ran
 }
 
 @Composable
-private fun SmilePreview(bitmap: Bitmap, width: Float, height: Float, vertical: Float, midline: Float, brightness: Float, guides: Boolean) {
+private fun SmilePreview(bitmap: Bitmap, width: Float, height: Float, vertical: Float, midline: Float, brightness: Float, guides: Boolean, mouthPoints: List<PointF>) {
     Canvas(Modifier.fillMaxWidth().fillMaxHeight()) {
         val image = bitmap.asImageBitmap()
         val scale = min(size.width / bitmap.width, size.height / bitmap.height)
@@ -177,9 +216,14 @@ private fun SmilePreview(bitmap: Bitmap, width: Float, height: Float, vertical: 
         val left = (size.width - drawnW) / 2f
         val top = (size.height - drawnH) / 2f
         drawImage(image, dstOffset = androidx.compose.ui.unit.IntOffset(left.toInt(), top.toInt()), dstSize = androidx.compose.ui.unit.IntSize(drawnW.toInt(), drawnH.toInt()))
-        val centerX = left + drawnW * midline
-        val centerY = top + drawnH * vertical
-        val archWidth = drawnW * width * .62f
+        val detected = mouthPoints.size >= 6
+        val mouthLeft = if (detected) mouthPoints.minOf { it.x } else bitmap.width * midline - bitmap.width * width * .31f
+        val mouthRight = if (detected) mouthPoints.maxOf { it.x } else bitmap.width * midline + bitmap.width * width * .31f
+        val mouthTop = if (detected) mouthPoints.minOf { it.y } else bitmap.height * vertical
+        val mouthBottom = if (detected) mouthPoints.maxOf { it.y } else bitmap.height * vertical + bitmap.height * .08f
+        val centerX = left + ((mouthLeft + mouthRight) / 2f) * scale
+        val centerY = top + (mouthTop * .72f + mouthBottom * .28f) * scale
+        val archWidth = if (detected) (mouthRight - mouthLeft) * scale * .94f else drawnW * width * .62f
         val toothH = drawnH * height * .19f
         val count = 8
         val toothW = archWidth / 8.4f
@@ -203,6 +247,15 @@ private fun SmilePreview(bitmap: Bitmap, width: Float, height: Float, vertical: 
             val shade = (brightness * 255).toInt().coerceIn(0, 255)
             drawPath(path, Color(shade, shade, (shade * .97f).toInt().coerceIn(0,255), 235))
             drawPath(path, Color(0xFF9D9586).copy(alpha = .75f), style = Stroke(width = 1.2f))
+        }
+        if (detected) {
+            val lipPath = Path()
+            mouthPoints.forEachIndexed { index, point ->
+                val px = left + point.x * scale
+                val py = top + point.y * scale
+                if (index == 0) lipPath.moveTo(px, py) else lipPath.lineTo(px, py)
+            }
+            drawPath(lipPath, Mint.copy(alpha = .95f), style = Stroke(width = 2.2f))
         }
         if (guides) {
             drawLine(Mint.copy(alpha = .9f), androidx.compose.ui.geometry.Offset(centerX, top), androidx.compose.ui.geometry.Offset(centerX, top + drawnH), strokeWidth = 1.5f)
