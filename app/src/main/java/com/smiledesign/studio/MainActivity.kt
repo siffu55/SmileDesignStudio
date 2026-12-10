@@ -766,7 +766,8 @@ private fun SmilePreview(bitmap: Bitmap, width: Float, height: Float, vertical: 
     val latestOnToothDrag by rememberUpdatedState(onToothDrag)
     val latestOnDragStart by rememberUpdatedState(onDragStart)
     Canvas(Modifier.fillMaxWidth().fillMaxHeight().pointerInput(selectedTooth, bitmap, width, height, vertical, midline, editMode) {
-        androidx.compose.foundation.gestures.awaitEachGesture {
+        awaitPointerEventScope {
+          while (true) {
             val firstDown = awaitFirstDown(requireUnconsumed = false)
             var activeLip = 0
             var activeTooth = false
@@ -862,6 +863,7 @@ private fun SmilePreview(bitmap: Bitmap, width: Float, height: Float, vertical: 
                     previousSpan = 0f
                 }
             } while (event.changes.any { it.pressed })
+          }
         }
     }){ 
         val image = bitmap.asImageBitmap()
