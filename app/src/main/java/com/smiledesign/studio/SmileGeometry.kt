@@ -1,6 +1,5 @@
 package com.smiledesign.studio
 
-import android.graphics.PointF
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -12,6 +11,8 @@ import kotlin.math.min
  * kept separate: upperInner is the inferior border of the upper lip and
  * lowerInner is the superior border of the lower lip.
  */
+data class SmilePoint(val x: Float, val y: Float)
+
 data class ToothPlacement(
     val x: Float,
     val y: Float,
@@ -27,9 +28,9 @@ object SmileGeometry {
     fun layout(
         imageWidth: Int,
         imageHeight: Int,
-        upperInner: List<PointF>,
-        lowerInner: List<PointF>,
-        fallbackMouth: List<PointF>,
+        upperInner: List<SmilePoint>,
+        lowerInner: List<SmilePoint>,
+        fallbackMouth: List<SmilePoint>,
         archWidth: Float,
         toothHeight: Float,
         vertical: Float,
@@ -86,7 +87,7 @@ object SmileGeometry {
         }
     }
 
-    private fun sampleY(points: List<PointF>, x: Float): Float? {
+    private fun sampleY(points: List<SmilePoint>, x: Float): Float? {
         if (points.size < 2) return null
         val sorted = points.sortedBy { it.x }
         if (x <= sorted.first().x) return sorted.first().y
