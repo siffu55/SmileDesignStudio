@@ -315,7 +315,7 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
                     if (current == null) {
                         Text("ابتدا عکس روبه‌رو و واضح بیمار را انتخاب کنید", color = Color.White, modifier = Modifier.padding(24.dp))
                     } else {
-                        SmilePreview(current, toothWidth, toothHeight, verticalPosition, midline, brightness, showGuides, mouthPoints, eyeLinePoints, facialMidlinePoint, vitaShade, toothWidthFactors, toothHeightFactors, toothRotations, toothXOffsets, toothYOffsets, zoom, panX, panY, selectedTooth, !showOriginal, onDragStart = { saveCheckpoint() }, onToothDrag = { dx, dy ->
+                        SmilePreview(current, toothWidth, toothHeight, verticalPosition, midline, brightness, showGuides, mouthPoints, eyeLinePoints, facialMidlinePoint, vitaShade, toothWidthFactors, toothHeightFactors, toothRotations, toothXOffsets, toothYOffsets, toothShapes, zoom, panX, panY, selectedTooth, !showOriginal, onDragStart = { saveCheckpoint() }, onToothDrag = { dx, dy ->
                     val archPx = if (mouthPoints.size >= 6) (mouthPoints.maxOf { it.x } - mouthPoints.minOf { it.x }) * .94f else current.width * toothWidth * .62f
                     val oneToothPx = (archPx / 8.4f).coerceAtLeast(1f)
                     val oneToothHeightPx = (current.height * toothHeight * .19f).coerceAtLeast(1f)
@@ -356,7 +356,7 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
                 Button(onClick = {
                     val source = bitmap
                     if (source != null) runCatching {
-                        val design = renderDesign(source, toothWidth, toothHeight, verticalPosition, midline, brightness, vitaShade, mouthPoints, toothWidthFactors, toothHeightFactors, toothRotations, toothXOffsets, toothYOffsets, zoom, panX, panY)
+                        val design = renderDesign(source, toothWidth, toothHeight, verticalPosition, midline, brightness, vitaShade, mouthPoints, toothWidthFactors, toothHeightFactors, toothRotations, toothXOffsets, toothYOffsets, toothShapes, zoom, panX, panY)
                         val settings = org.json.JSONObject().apply {
                             put("toothWidth", toothWidth); put("toothHeight", toothHeight)
                             put("verticalPosition", verticalPosition); put("midline", midline)
