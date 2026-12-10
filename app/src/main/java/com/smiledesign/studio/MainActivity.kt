@@ -364,7 +364,7 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
                 Button(onClick = {
                     val source = bitmap
                     if (source != null) runCatching {
-                        val design = renderDesign(source, toothWidth, toothHeight, verticalPosition, midline, brightness, vitaShade, mouthPoints, toothWidthFactors, toothHeightFactors, toothRotations, toothXOffsets, toothYOffsets, toothShapes, zoom, panX, panY)
+                        val design = renderDesign(source, toothWidth, toothHeight, verticalPosition, midline, brightness, vitaShade, mouthPoints, upperLipInnerPoints, lowerLipInnerPoints, toothWidthFactors, toothHeightFactors, toothRotations, toothXOffsets, toothYOffsets, toothShapes, zoom, panX, panY)
                         val settings = org.json.JSONObject().apply {
                             put("toothWidth", toothWidth); put("toothHeight", toothHeight)
                             put("verticalPosition", verticalPosition); put("midline", midline)
@@ -700,8 +700,9 @@ private fun SmilePreview(bitmap: Bitmap, width: Float, height: Float, vertical: 
         val guideLeft = (upperLipInner + lowerLipInner + mouthPoints).minOfOrNull { it.x } ?: bitmap.width * .35f
         val guideRight = (upperLipInner + lowerLipInner + mouthPoints).maxOfOrNull { it.x } ?: bitmap.width * .65f
         val centerX = left + ((guideLeft + guideRight) / 2f) * scale
+        val guideY = top + (upperLipInner.minOfOrNull { it.y } ?: mouthPoints.minOfOrNull { it.y } ?: bitmap.height * .7f) * scale
         // Upper anterior teeth overlay: central incisors, lateral incisors and canines/premolars.
-        for (i in 0 until count) {
+        for (i in 0 until 8) {
             val placement = placements[i]
             val x = left + placement.x * scale
             val y = top + placement.y * scale
@@ -761,7 +762,7 @@ private fun SmilePreview(bitmap: Bitmap, width: Float, height: Float, vertical: 
         }
         if (guides) {
             drawLine(Mint.copy(alpha = .9f), androidx.compose.ui.geometry.Offset(centerX, top), androidx.compose.ui.geometry.Offset(centerX, top + drawnH), strokeWidth = 1.5f)
-            drawLine(Color.Yellow.copy(alpha = .8f), androidx.compose.ui.geometry.Offset(left, base), androidx.compose.ui.geometry.Offset(left + drawnW, base), strokeWidth = 1.2f)
+            drawLine(Color.Yellow.copy(alpha = .8f), androidx.compose.ui.geometry.Offset(left, guideY), androidx.compose.ui.geometry.Offset(left + drawnW, guideY), strokeWidth = 1.2f)
             if (eyeLinePoints.size == 2) {
                 val a = eyeLinePoints[0]; val b = eyeLinePoints[1]
                 drawLine(Color.Cyan.copy(alpha = .9f), androidx.compose.ui.geometry.Offset(left + a.x * scale, top + a.y * scale), androidx.compose.ui.geometry.Offset(left + b.x * scale, top + b.y * scale), strokeWidth = 2f)
