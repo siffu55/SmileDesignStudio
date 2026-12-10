@@ -44,7 +44,6 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.ui.input.pointer.consume
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -470,16 +469,16 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
                         FilterChip(selected = selectedTooth == index, onClick = { selectedTooth = index }, label = { Text(label) }, colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Mint, selectedLabelColor = Navy, labelColor = Color.White))
                     }
                 }
-                SliderRow("عرض دندان ${listOf("14", "13", "12", "11", "21", "22", "23", "24")[selectedTooth]}", toothWidthFactors[selectedTooth], { toothWidthFactors[selectedTooth] = it }, .65f..1.35f)
-                SliderRow("طول دندان ${listOf("14", "13", "12", "11", "21", "22", "23", "24")[selectedTooth]}", toothHeightFactors[selectedTooth], { toothHeightFactors[selectedTooth] = it }, .65f..1.35f)
-                SliderRow("چرخش دندان (درجه)", (toothRotations[selectedTooth] + 15f) / 30f, { toothRotations[selectedTooth] = it * 30f - 15f }, 0f..1f)
-                SliderRow("جابجایی افقی دندان", toothXOffsets[selectedTooth] + .5f, { toothXOffsets[selectedTooth] = it - .5f }, 0f..1f)
-                SliderRow("جابجایی عمودی دندان", toothYOffsets[selectedTooth] + .5f, { toothYOffsets[selectedTooth] = it - .5f }, 0f..1f)
+                SliderRow("عرض دندان ${listOf("14", "13", "12", "11", "21", "22", "23", "24")[selectedTooth]}", toothWidthFactors[selectedTooth], { toothWidthFactors[selectedTooth] = it }, .65f..1.35f, onStart = { saveCheckpoint() })
+                SliderRow("طول دندان ${listOf("14", "13", "12", "11", "21", "22", "23", "24")[selectedTooth]}", toothHeightFactors[selectedTooth], { toothHeightFactors[selectedTooth] = it }, .65f..1.35f, onStart = { saveCheckpoint() })
+                SliderRow("چرخش دندان (درجه)", (toothRotations[selectedTooth] + 15f) / 30f, { toothRotations[selectedTooth] = it * 30f - 15f }, 0f..1f, onStart = { saveCheckpoint() })
+                SliderRow("جابجایی افقی دندان", toothXOffsets[selectedTooth] + .5f, { toothXOffsets[selectedTooth] = it - .5f }, 0f..1f, onStart = { saveCheckpoint() })
+                SliderRow("جابجایی عمودی دندان", toothYOffsets[selectedTooth] + .5f, { toothYOffsets[selectedTooth] = it - .5f }, 0f..1f, onStart = { saveCheckpoint() })
                 OutlinedButton(onClick = { saveCheckpoint(); toothWidthFactors.indices.forEach { toothWidthFactors[it] = 1f; toothHeightFactors[it] = 1f; toothRotations[it] = 0f; toothXOffsets[it] = 0f; toothYOffsets[it] = 0f } }, modifier = Modifier.fillMaxWidth()) { Text("بازنشانی فرم دندان‌ها", color = Mint) }
-                SliderRow("عرض قوس دندانی", toothWidth, { toothWidth = it }, .35f..1f)
-                SliderRow("ارتفاع دندان‌ها", toothHeight, { toothHeight = it }, .25f..0.9f)
-                SliderRow("موقعیت عمودی", verticalPosition, { verticalPosition = it }, .50f..0.92f)
-                SliderRow("خط وسط صورت", midline, { midline = it }, .35f..0.65f)
+                SliderRow("عرض قوس دندانی", toothWidth, { toothWidth = it }, .35f..1f, onStart = { saveCheckpoint() })
+                SliderRow("ارتفاع دندان‌ها", toothHeight, { toothHeight = it }, .25f..0.9f, onStart = { saveCheckpoint() })
+                SliderRow("موقعیت عمودی", verticalPosition, { verticalPosition = it }, .50f..0.92f, onStart = { saveCheckpoint() })
+                SliderRow("خط وسط صورت", midline, { midline = it }, .35f..0.65f, onStart = { saveCheckpoint() })
                 Text("انتخاب رنگ دندان (VITA)", color = Color.White, fontSize = 13.sp)
                 Box {
                     OutlinedButton(onClick = { shadeMenu = true }) { Text("رنگ انتخابی: $vitaShade", color = Mint) }
@@ -489,7 +488,7 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
                         }
                     }
                 }
-                SliderRow("روشنایی رنگ دندان", brightness, { brightness = it }, .65f..1f)
+                SliderRow("روشنایی رنگ دندان", brightness, { brightness = it }, .65f..1f, onStart = { saveCheckpoint() })
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = showGuides, onCheckedChange = { showGuides = it }, colors = CheckboxDefaults.colors(checkedColor = Mint))
                     Text("نمایش خط وسط و خطوط راهنما", color = Color.White)
@@ -568,23 +567,55 @@ private fun renderDesign(source: Bitmap, width: Float, height: Float, vertical: 
 }
 
 @Composable
-private fun SliderRow(label: String, value: Float, onValue: (Float) -> Unit, range: ClosedFloatingPointRange<Float>) {
+private fun SliderRow(label: String, value: Float, onValue: (Float) -> Unit, range: ClosedFloatingPointRange<Float>, onStart: () -> Unit = {}) {
+    var interactionStarted by remember(label) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(label, color = Color.White, fontSize = 13.sp)
             Text("${(value * 100).toInt()}%", color = Mint, fontSize = 12.sp)
         }
-        Slider(value = value, onValueChange = onValue, valueRange = range, colors = SliderDefaults.colors(thumbColor = Mint, activeTrackColor = Mint))
+        Slider(value = value, onValueChange = { next ->
+            if (!interactionStarted) { onStart(); interactionStarted = true }
+            onValue(next)
+        }, onValueChangeFinished = { interactionStarted = false }, valueRange = range, colors = SliderDefaults.colors(thumbColor = Mint, activeTrackColor = Mint))
     }
 }
 
 @Composable
 private fun SmilePreview(bitmap: Bitmap, width: Float, height: Float, vertical: Float, midline: Float, brightness: Float, guides: Boolean, mouthPoints: List<PointF>, eyeLinePoints: List<PointF>, facialMidlinePoint: PointF?, vitaShade: String, widthFactors: List<Float>, heightFactors: List<Float>, rotations: List<Float>, xOffsets: List<Float>, yOffsets: List<Float>, zoom: Float, panX: Float, panY: Float, selectedTooth: Int, showDesign: Boolean, onDragStart: () -> Unit, onToothDrag: (Float, Float) -> Unit) {
-    Canvas(Modifier.fillMaxWidth().fillMaxHeight().pointerInput(selectedTooth, bitmap, zoom) {
-        detectDragGestures(onDragStart = { onDragStart() }, onDrag = { change, dragAmount ->
-            change.consume()
-            onToothDrag(dragAmount.x, dragAmount.y)
-        })
+    Canvas(Modifier.fillMaxWidth().fillMaxHeight().pointerInput(selectedTooth, bitmap, zoom, width, height, vertical, midline, mouthPoints, xOffsets, yOffsets, widthFactors, heightFactors) {
+        var draggingSelectedTooth = false
+        detectDragGestures(onDragStart = { touch ->
+            val imageScale = min(size.width / bitmap.width, size.height / bitmap.height) * zoom
+            val imageW = bitmap.width * imageScale
+            val imageH = bitmap.height * imageScale
+            val imageLeft = (size.width - imageW) / 2f + panX
+            val imageTop = (size.height - imageH) / 2f + panY
+            val hasLip = mouthPoints.size >= 6
+            val l = if (hasLip) mouthPoints.minOf { it.x } else bitmap.width * midline - bitmap.width * width * .31f
+            val r = if (hasLip) mouthPoints.maxOf { it.x } else bitmap.width * midline + bitmap.width * width * .31f
+            val t = if (hasLip) mouthPoints.minOf { it.y } else bitmap.height * vertical
+            val b = if (hasLip) mouthPoints.maxOf { it.y } else bitmap.height * vertical + bitmap.height * .08f
+            val cx = imageLeft + ((l + r) / 2f) * imageScale
+            val cy = imageTop + (t * .72f + b * .28f) * imageScale
+            val arch = if (hasLip) (r - l) * imageScale * .94f else imageW * width * .62f
+            val oneW = arch / 8.4f
+            val oneH = imageH * height * .19f
+            val rel = selectedTooth - 3.5f
+            val anatomical = when (selectedTooth) { 3, 4 -> 1.14f; 2, 5 -> .94f; 1, 6 -> .84f; else -> .76f }
+            val toothX = cx + rel * oneW * .96f - oneW * .46f + xOffsets[selectedTooth] * oneW
+            val toothY = cy + kotlin.math.abs(rel) * oneH * .055f + yOffsets[selectedTooth] * oneH
+            val toothW = oneW * anatomical * widthFactors[selectedTooth]
+            val toothH = oneH * (1f - kotlin.math.abs(rel) * .075f) * heightFactors[selectedTooth]
+            draggingSelectedTooth = touch.x in (toothX - toothW * .12f)..(toothX + toothW * 1.12f) &&
+                touch.y in (toothY - toothH * .12f)..(toothY + toothH * 1.08f)
+            if (draggingSelectedTooth) onDragStart()
+        }, onDrag = { change, dragAmount ->
+            if (draggingSelectedTooth) {
+                change.consume()
+                onToothDrag(dragAmount.x, dragAmount.y)
+            }
+        }, onDragEnd = { draggingSelectedTooth = false }, onDragCancel = { draggingSelectedTooth = false })
     }) {
         val image = bitmap.asImageBitmap()
         val scale = min(size.width / bitmap.width, size.height / bitmap.height) * zoom
