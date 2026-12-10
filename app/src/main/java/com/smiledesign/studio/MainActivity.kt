@@ -314,7 +314,7 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
                 } else 0f
                 if (ipd != null && ipd in 35f..85f && eyePixels > 1f && bitmap != null && mouthPoints.size >= 6) {
                     val mouthWidthPx = mouthPoints.maxOf { it.x } - mouthPoints.minOf { it.x }
-                    val calibratedLayout = SmileGeometry.layout(bitmap!!.width, bitmap!!.height, adjustedUpperInner, adjustedLowerInner, mouthPoints, toothWidth, toothHeight, verticalPosition, midline, toothWidthFactors, toothHeightFactors, toothRotations, toothXOffsets, toothYOffsets)
+                    val calibratedLayout = SmileGeometry.layout(bitmap!!.width, bitmap!!.height, adjustedUpperInner.toSmilePoints(), adjustedLowerInner.toSmilePoints(), mouthPoints.toSmilePoints(), toothWidth, toothHeight, verticalPosition, midline, toothWidthFactors, toothHeightFactors, toothRotations, toothXOffsets, toothYOffsets)
                     val centralWidthPx = calibratedLayout.getOrNull(3)?.width ?: (mouthWidthPx * .94f / 8f * 1.14f)
                     val centralHeightPx = calibratedLayout.getOrNull(3)?.height ?: (bitmap!!.height * .08f)
                     val estimatedWidthMm = centralWidthPx * ipd / eyePixels
@@ -713,7 +713,7 @@ private fun SmilePreview(bitmap: Bitmap, width: Float, height: Float, vertical: 
         if (!showDesign) return@Canvas
         val detected = upperLipInner.size >= 4 && lowerLipInner.size >= 4
         val placements = SmileGeometry.layout(
-            bitmap.width, bitmap.height, upperLipInner, lowerLipInner, mouthPoints,
+            bitmap.width, bitmap.height, upperLipInner.toSmilePoints(), lowerLipInner.toSmilePoints(), mouthPoints.toSmilePoints(),
             width, height, vertical, midline, widthFactors, heightFactors,
             rotations, xOffsets, yOffsets
         )
