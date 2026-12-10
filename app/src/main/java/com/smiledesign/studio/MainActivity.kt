@@ -595,15 +595,7 @@ private fun renderDesign(source: Bitmap, width: Float, height: Float, vertical: 
         val w = placement.width
         val h = placement.height
         val shape = shapes.getOrElse(i) { 0 }
-        val p = android.graphics.Path().apply {
-            when (shape) {
-                1 -> { moveTo(x+w*.08f,y); quadTo(x+w*.5f,y-h*.06f,x+w*.92f,y); quadTo(x+w*1.01f,y+h*.72f,x+w*.90f,y+h*.94f); quadTo(x+w*.5f,y+h*1.01f,x+w*.10f,y+h*.94f); quadTo(x-w*.01f,y+h*.72f,x+w*.08f,y); }
-                2 -> { moveTo(x+w*.18f,y); quadTo(x+w*.5f,y-h*.12f,x+w*.82f,y); quadTo(x+w*1.06f,y+h*.46f,x+w*.76f,y+h*.96f); quadTo(x+w*.5f,y+h*1.08f,x+w*.24f,y+h*.96f); quadTo(x-w*.06f,y+h*.46f,x+w*.18f,y); }
-                3 -> { moveTo(x+w*.22f,y); quadTo(x+w*.5f,y-h*.06f,x+w*.78f,y); quadTo(x+w*1.03f,y+h*.58f,x+w*.78f,y+h*.94f); quadTo(x+w*.5f,y+h*1.02f,x+w*.22f,y+h*.94f); quadTo(x-w*.03f,y+h*.58f,x+w*.22f,y); }
-                else -> { moveTo(x+w*.12f,y); quadTo(x+w*.5f,y-h*.10f,x+w*.88f,y); quadTo(x+w*1.02f,y+h*.58f,x+w*.82f,y+h*.92f); quadTo(x+w*.5f,y+h*1.04f,x+w*.18f,y+h*.92f); quadTo(x-w*.02f,y+h*.58f,x+w*.12f,y); }
-            }
-            close()
-        }
+        val p = buildAndroidToothPath(x, y, w, h, i, shape)
         canvas.save()
         canvas.rotate(placement.rotation, x + w / 2f, y + h / 2f)
         canvas.drawPath(p, paint)
@@ -638,106 +630,7 @@ private fun ToothArchSelector(selected: Int, onSelect: (Int) -> Unit) {
             ) {
                 Canvas(Modifier.size(width = 30.dp, height = 34.dp)) {
                     val w = size.width; val h = size.height
-                    val path = Path().apply {
-                        moveTo(w * .18f, h * .12f)
-                        quadraticTo(w * .5f, h * .00f, w * .82f, h * .12f)
-                        quadraticTo(w * 1.02f, h * .32f, w * .82f, h * .72f)
-                        quadraticTo(w * .72f, h * .98f, w * .58f, h * .80f)
-                        quadraticTo(w * .5f, h * .70f, w * .42f, h * .80f)
-                        quadraticTo(w * .28f, h * .98f, w * .18f, h * .72f)
-                        quadraticTo(w * -.02f, h * .32f, w * .18f, h * .12f)
-                        close()
-                    }
-                    drawPath(path, if (isSelected) Color(0xFFFFFDF5) else Color(0xFFE6E9E8))
-                    drawPath(path, if (isSelected) Mint else Color(0xFF91A2A8), style = Stroke(width = 1.5f))
-                    drawLine(Color(0xFFD4D9D5), androidx.compose.ui.geometry.Offset(w * .5f, h * .18f), androidx.compose.ui.geometry.Offset(w * .5f, h * .67f), strokeWidth = 1f)
-                }
-                Text(label, color = if (isSelected) Mint else Color.White, fontSize = 11.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium)
-            }
-        }
-    }
-}
-
-@Composable
-private fun SliderRow(label: String, value: Float, onValue: (Float) -> Unit, range: ClosedFloatingPointRange<Float>, onStart: () -> Unit = {}) {
-    var interactionStarted by remember(label) { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(label, color = Color.White, fontSize = 13.sp)
-            Text("${(value * 100).toInt()}%", color = Mint, fontSize = 12.sp)
-        }
-        Slider(value = value, onValueChange = { next ->
-            if (!interactionStarted) { onStart(); interactionStarted = true }
-            onValue(next)
-        }, onValueChangeFinished = { interactionStarted = false }, valueRange = range, colors = SliderDefaults.colors(thumbColor = Mint, activeTrackColor = Mint))
-    }
-}
-
-@Composable
-private fun SmilePreview(bitmap: Bitmap, width: Float, height: Float, vertical: Float, midline: Float, brightness: Float, guides: Boolean, mouthPoints: List<PointF>, upperLipOuter: List<PointF>, lowerLipOuter: List<PointF>, upperLipInner: List<PointF>, lowerLipInner: List<PointF>, eyeLinePoints: List<PointF>, facialMidlinePoint: PointF?, vitaShade: String, widthFactors: List<Float>, heightFactors: List<Float>, rotations: List<Float>, xOffsets: List<Float>, yOffsets: List<Float>, shapes: List<Int>, zoom: Float, panX: Float, panY: Float, selectedTooth: Int, showDesign: Boolean, onDragStart: () -> Unit, onToothDrag: (Float, Float) -> Unit) {
-    Canvas(Modifier.fillMaxWidth().fillMaxHeight().pointerInput(selectedTooth, bitmap, zoom, panX, panY, width, height, vertical, midline, mouthPoints, upperLipInner, lowerLipInner, xOffsets, yOffsets, widthFactors, heightFactors, rotations) {
-        var draggingSelectedTooth = false
-        detectDragGestures(onDragStart = { touch ->
-            val imageScale = min(size.width / bitmap.width, size.height / bitmap.height) * zoom
-            val imageW = bitmap.width * imageScale
-            val imageH = bitmap.height * imageScale
-            val imageLeft = (size.width - imageW) / 2f + panX
-            val imageTop = (size.height - imageH) / 2f + panY
-            val placements = SmileGeometry.layout(
-                bitmap.width, bitmap.height, upperLipInner.toSmilePoints(), lowerLipInner.toSmilePoints(), mouthPoints.toSmilePoints(),
-                width, height, vertical, midline, widthFactors, heightFactors,
-                rotations, xOffsets, yOffsets
-            )
-            val selected = placements[selectedTooth]
-            val toothX = imageLeft + selected.x * imageScale
-            val toothY = imageTop + selected.y * imageScale
-            val toothW = selected.width * imageScale
-            val toothH = selected.height * imageScale
-            draggingSelectedTooth = touch.x in (toothX - toothW * .12f)..(toothX + toothW * 1.12f) &&
-                touch.y in (toothY - toothH * .12f)..(toothY + toothH * 1.08f)
-            if (draggingSelectedTooth) onDragStart()
-        }, onDrag = { change, dragAmount ->
-            if (draggingSelectedTooth) {
-                change.consume()
-                onToothDrag(dragAmount.x, dragAmount.y)
-            }
-        }, onDragEnd = { draggingSelectedTooth = false }, onDragCancel = { draggingSelectedTooth = false })
-    }) {
-        val image = bitmap.asImageBitmap()
-        val scale = min(size.width / bitmap.width, size.height / bitmap.height) * zoom
-        val drawnW = bitmap.width * scale
-        val drawnH = bitmap.height * scale
-        val left = (size.width - drawnW) / 2f + panX
-        val top = (size.height - drawnH) / 2f + panY
-        drawImage(image, dstOffset = androidx.compose.ui.unit.IntOffset(left.toInt(), top.toInt()), dstSize = androidx.compose.ui.unit.IntSize(drawnW.toInt(), drawnH.toInt()))
-        if (!showDesign) return@Canvas
-        val detected = upperLipInner.size >= 4 && lowerLipInner.size >= 4
-        val placements = SmileGeometry.layout(
-            bitmap.width, bitmap.height, upperLipInner.toSmilePoints(), lowerLipInner.toSmilePoints(), mouthPoints.toSmilePoints(),
-            width, height, vertical, midline, widthFactors, heightFactors,
-            rotations, xOffsets, yOffsets
-        )
-        val guideLeft = (upperLipInner + lowerLipInner + mouthPoints).minOfOrNull { it.x } ?: bitmap.width * .35f
-        val guideRight = (upperLipInner + lowerLipInner + mouthPoints).maxOfOrNull { it.x } ?: bitmap.width * .65f
-        val centerX = left + ((guideLeft + guideRight) / 2f) * scale
-        val guideY = top + (upperLipInner.minOfOrNull { it.y } ?: mouthPoints.minOfOrNull { it.y } ?: bitmap.height * .7f) * scale
-        // Upper anterior teeth overlay: central incisors, lateral incisors and canines/premolars.
-        for (i in 0 until 8) {
-            val placement = placements[i]
-            val x = left + placement.x * scale
-            val y = top + placement.y * scale
-            val w = placement.width * scale
-            val h = placement.height * scale
-            val shape = shapes.getOrElse(i) { 0 }
-            val path = Path().apply {
-                when (shape) {
-                    1 -> { moveTo(x+w*.08f,y); quadraticTo(x+w*.5f,y-h*.06f,x+w*.92f,y); quadraticTo(x+w*1.01f,y+h*.72f,x+w*.90f,y+h*.94f); quadraticTo(x+w*.5f,y+h*1.01f,x+w*.10f,y+h*.94f); quadraticTo(x-w*.01f,y+h*.72f,x+w*.08f,y) }
-                    2 -> { moveTo(x+w*.18f,y); quadraticTo(x+w*.5f,y-h*.12f,x+w*.82f,y); quadraticTo(x+w*1.06f,y+h*.46f,x+w*.76f,y+h*.96f); quadraticTo(x+w*.5f,y+h*1.08f,x+w*.24f,y+h*.96f); quadraticTo(x-w*.06f,y+h*.46f,x+w*.18f,y) }
-                    3 -> { moveTo(x+w*.22f,y); quadraticTo(x+w*.5f,y-h*.06f,x+w*.78f,y); quadraticTo(x+w*1.03f,y+h*.58f,x+w*.78f,y+h*.94f); quadraticTo(x+w*.5f,y+h*1.02f,x+w*.22f,y+h*.94f); quadraticTo(x-w*.03f,y+h*.58f,x+w*.22f,y) }
-                    else -> { moveTo(x+w*.12f,y); quadraticTo(x+w*.5f,y-h*.10f,x+w*.88f,y); quadraticTo(x+w*1.02f,y+h*.58f,x+w*.82f,y+h*.92f); quadraticTo(x+w*.5f,y+h*1.04f,x+w*.18f,y+h*.92f); quadraticTo(x-w*.02f,y+h*.58f,x+w*.12f,y) }
-                }
-                close()
-            }
+                    val path = buildComposeToothPath(x, y, w, h, i, shape)
             val baseShade = when (vitaShade) {
                 "A1" -> Color(0xFFFFF8E8)
                 "A2" -> Color(0xFFF4EBD5)
@@ -792,5 +685,98 @@ private fun SmilePreview(bitmap: Bitmap, width: Float, height: Float, vertical: 
                 drawLine(Color.Magenta.copy(alpha = .8f), androidx.compose.ui.geometry.Offset(x, top), androidx.compose.ui.geometry.Offset(x, top + drawnH), strokeWidth = 1.5f)
             }
         }
+    }
+}
+
+
+/**
+ * Individual anterior tooth silhouettes. Index order: 14,13,12,11,21,22,23,24.
+ * These are editable 2-D simulation outlines, not AI segmentations of the patient's teeth.
+ */
+private fun buildComposeToothPath(x: Float, y: Float, w: Float, h: Float, index: Int, shape: Int): Path {
+    val type = if (shape != 0) shape else when (index) {
+        3, 4 -> 1 // central incisors
+        2, 5 -> 2 // lateral incisors
+        1, 6 -> 3 // canines
+        else -> 4 // first premolar transition
+    }
+    return Path().apply {
+        when (type) {
+            1 -> { // broad central incisor: flatter incisal edge, rounded line angles
+                moveTo(x + w*.10f, y + h*.025f)
+                cubicTo(x+w*.22f,y-h*.025f,x+w*.78f,y-h*.025f,x+w*.90f,y+h*.025f)
+                cubicTo(x+w*1.04f,y+h*.27f,x+w*.99f,y+h*.72f,x+w*.84f,y+h*.91f)
+                cubicTo(x+w*.70f,y+h*.99f,x+w*.59f,y+h*.965f,x+w*.50f,y+h*.945f)
+                cubicTo(x+w*.41f,y+h*.965f,x+w*.30f,y+h*.99f,x+w*.16f,y+h*.91f)
+                cubicTo(x+w*.01f,y+h*.72f,x-w*.04f,y+h*.27f,x+w*.10f,y+h*.025f)
+            }
+            2 -> { // lateral incisor: narrower, more oval and rounded
+                moveTo(x+w*.18f,y+h*.02f)
+                cubicTo(x+w*.32f,y-h*.035f,x+w*.68f,y-h*.035f,x+w*.82f,y+h*.02f)
+                cubicTo(x+w*1.02f,y+h*.28f,x+w*.94f,y+h*.72f,x+w*.76f,y+h*.94f)
+                cubicTo(x+w*.62f,y+h*1.02f,x+w*.38f,y+h*1.02f,x+w*.24f,y+h*.94f)
+                cubicTo(x+w*.06f,y+h*.72f,x-w*.02f,y+h*.28f,x+w*.18f,y+h*.02f)
+            }
+            3 -> { // canine: convex labial contour and a subtle cusp
+                moveTo(x+w*.20f,y+h*.035f)
+                cubicTo(x+w*.36f,y-h*.06f,x+w*.68f,y-h*.025f,x+w*.82f,y+h*.08f)
+                cubicTo(x+w*1.02f,y+h*.35f,x+w*.92f,y+h*.70f,x+w*.72f,y+h*.90f)
+                cubicTo(x+w*.62f,y+h*.99f,x+w*.55f,y+h*1.015f,x+w*.50f,y+h*.94f)
+                cubicTo(x+w*.43f,y+h*1.015f,x+w*.35f,y+h*.99f,x+w*.25f,y+h*.90f)
+                cubicTo(x+w*.08f,y+h*.70f,x-w*.02f,y+h*.35f,x+w*.20f,y+h*.035f)
+            }
+            else -> { // premolar transition: slimmer crown with gently tapered cervical third
+                moveTo(x+w*.22f,y+h*.025f)
+                cubicTo(x+w*.36f,y-h*.025f,x+w*.64f,y-h*.025f,x+w*.78f,y+h*.025f)
+                cubicTo(x+w*.98f,y+h*.30f,x+w*.92f,y+h*.70f,x+w*.73f,y+h*.92f)
+                cubicTo(x+w*.62f,y+h*1.00f,x+w*.38f,y+h*1.00f,x+w*.27f,y+h*.92f)
+                cubicTo(x+w*.08f,y+h*.70f,x+w*.02f,y+h*.30f,x+w*.22f,y+h*.025f)
+            }
+        }
+        close()
+    }
+}
+
+private fun buildAndroidToothPath(x: Float, y: Float, w: Float, h: Float, index: Int, shape: Int): android.graphics.Path {
+    val type = if (shape != 0) shape else when (index) {
+        3, 4 -> 1
+        2, 5 -> 2
+        1, 6 -> 3
+        else -> 4
+    }
+    return android.graphics.Path().apply {
+        when (type) {
+            1 -> {
+                moveTo(x+w*.10f,y+h*.025f)
+                cubicTo(x+w*.22f,y-h*.025f,x+w*.78f,y-h*.025f,x+w*.90f,y+h*.025f)
+                cubicTo(x+w*1.04f,y+h*.27f,x+w*.99f,y+h*.72f,x+w*.84f,y+h*.91f)
+                cubicTo(x+w*.70f,y+h*.99f,x+w*.59f,y+h*.965f,x+w*.50f,y+h*.945f)
+                cubicTo(x+w*.41f,y+h*.965f,x+w*.30f,y+h*.99f,x+w*.16f,y+h*.91f)
+                cubicTo(x+w*.01f,y+h*.72f,x-w*.04f,y+h*.27f,x+w*.10f,y+h*.025f)
+            }
+            2 -> {
+                moveTo(x+w*.18f,y+h*.02f)
+                cubicTo(x+w*.32f,y-h*.035f,x+w*.68f,y-h*.035f,x+w*.82f,y+h*.02f)
+                cubicTo(x+w*1.02f,y+h*.28f,x+w*.94f,y+h*.72f,x+w*.76f,y+h*.94f)
+                cubicTo(x+w*.62f,y+h*1.02f,x+w*.38f,y+h*1.02f,x+w*.24f,y+h*.94f)
+                cubicTo(x+w*.06f,y+h*.72f,x-w*.02f,y+h*.28f,x+w*.18f,y+h*.02f)
+            }
+            3 -> {
+                moveTo(x+w*.20f,y+h*.035f)
+                cubicTo(x+w*.36f,y-h*.06f,x+w*.68f,y-h*.025f,x+w*.82f,y+h*.08f)
+                cubicTo(x+w*1.02f,y+h*.35f,x+w*.92f,y+h*.70f,x+w*.72f,y+h*.90f)
+                cubicTo(x+w*.62f,y+h*.99f,x+w*.55f,y+h*1.015f,x+w*.50f,y+h*.94f)
+                cubicTo(x+w*.43f,y+h*1.015f,x+w*.35f,y+h*.99f,x+w*.25f,y+h*.90f)
+                cubicTo(x+w*.08f,y+h*.70f,x-w*.02f,y+h*.35f,x+w*.20f,y+h*.035f)
+            }
+            else -> {
+                moveTo(x+w*.22f,y+h*.025f)
+                cubicTo(x+w*.36f,y-h*.025f,x+w*.64f,y-h*.025f,x+w*.78f,y+h*.025f)
+                cubicTo(x+w*.98f,y+h*.30f,x+w*.92f,y+h*.70f,x+w*.73f,y+h*.92f)
+                cubicTo(x+w*.62f,y+h*1.00f,x+w*.38f,y+h*1.00f,x+w*.27f,y+h*.92f)
+                cubicTo(x+w*.08f,y+h*.70f,x+w*.02f,y+h*.30f,x+w*.22f,y+h*.025f)
+            }
+        }
+        close()
     }
 }
