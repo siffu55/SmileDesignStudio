@@ -398,7 +398,7 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
                 Button(onClick = {
                     val source = bitmap
                     if (source != null) runCatching {
-                        val design = renderDesign(source, toothWidth, toothHeight, verticalPosition, midline, brightness, vitaShade, mouthPoints, toothWidthFactors, toothHeightFactors, toothRotations, toothXOffsets, toothYOffsets, toothShapes, zoom, panX, panY)
+                        val design = renderDesign(source, toothWidth, toothHeight, verticalPosition, midline, brightness, vitaShade, mouthPoints, adjustedUpperInner, adjustedLowerInner, toothWidthFactors, toothHeightFactors, toothRotations, toothXOffsets, toothYOffsets, toothShapes, zoom, panX, panY)
                         val pdf = PdfDocument()
                         val page = pdf.startPage(PdfDocument.PageInfo.Builder(1240, 1754, 1).create())
                         val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
