@@ -120,6 +120,7 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
     var selectedTooth by remember { mutableIntStateOf(2) }
     var patientName by remember { mutableStateOf("") }
     var caseNotes by remember { mutableStateOf("") }
+    var interpupillaryMmText by remember { mutableStateOf("") }
     var mouthPoints by remember { mutableStateOf<List<PointF>>(emptyList()) }
     var eyeLinePoints by remember { mutableStateOf<List<PointF>>(emptyList()) }
     var facialMidlinePoint by remember { mutableStateOf<PointF?>(null) }
@@ -173,7 +174,11 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
         if (success && uri != null) {
             imageLoading = true
             scope.launch {
-                try { bitmap = loadImage(uri); imageError = null }
+                try {
+                    bitmap = loadImage(uri); imageError = null
+                    mouthPoints = emptyList(); eyeLinePoints = emptyList(); facialMidlinePoint = null
+                    analysisStatus = "عکس جدید بارگذاری شد؛ تحلیل چهره را دوباره اجرا کنید."
+                }
                 catch (e: Exception) { imageError = "خواندن عکس دوربین ناموفق بود: " + (e.localizedMessage ?: "خطای فایل") }
                 finally { imageLoading = false }
             }
@@ -196,6 +201,8 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
             scope.launch {
                 try {
                     bitmap = loadImage(uri)
+                    mouthPoints = emptyList(); eyeLinePoints = emptyList(); facialMidlinePoint = null
+                    analysisStatus = "عکس جدید بارگذاری شد؛ تحلیل چهره را دوباره اجرا کنید."
                     imageError = null
                 } catch (e: Exception) {
                     bitmap = null
@@ -268,6 +275,32 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
                     Text(if (analyzing) "در حال تحلیل..." else "تحلیل چهره و خط لب", color = Navy, fontWeight = FontWeight.Bold)
                 }
                 Text(analysisStatus, color = if (mouthPoints.isNotEmpty()) Mint else Color(0xFFFFD18A), fontSize = 12.sp)
+                Text("کالیبراسیون مقیاس (اختیاری)", color = Mint, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                OutlinedTextField(
+                    value = interpupillaryMmText,
+                    onValueChange = { value -> if (value.matches(Regex("^\\d{0,2}(\\.\\d{0,2})?$"))) interpupillaryMmText = value },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("فاصله واقعی اندازه‌گیری‌شده بین دو مردمک (mm)") },
+                    singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White, focusedBorderColor = Mint, unfocusedBorderColor = Color.Gray, focusedLabelColor = Mint, unfocusedLabelColor = Color.LightGray)
+                )
+                val ipd = interpupillaryMmText.toFloatOrNull()
+                val eyePixels = if (eyeLinePoints.size == 2) {
+                    val dx = eyeLinePoints[1].x - eyeLinePoints[0].x
+                    val dy = eyeLinePoints[1].y - eyeLinePoints[0].y
+                    kotlin.math.sqrt(dx * dx + dy * dy)
+                } else 0f
+                if (ipd != null && ipd in 35f..85f && eyePixels > 1f && bitmap != null && mouthPoints.size >= 6) {
+                    val mouthWidthPx = mouthPoints.maxOf { it.x } - mouthPoints.minOf { it.x }
+                    val centralWidthPx = mouthWidthPx * .94f / 8.4f * 1.14f * toothWidthFactors[3]
+                    val centralHeightPx = bitmap!!.height * toothHeight * .19f * toothHeightFactors[3]
+                    val estimatedWidthMm = centralWidthPx * ipd / eyePixels
+                    val estimatedHeightMm = centralHeightPx * ipd / eyePixels
+                    Text("تخمین ابعادی سانترال: عرض ${"%.1f".format(Locale.US, estimatedWidthMm)} mm · ارتفاع ${"%.1f".format(Locale.US, estimatedHeightMm)} mm", color = Mint, fontSize = 12.sp)
+                    Text("این مقیاس تقریبی است؛ فقط با فاصله واقعی و اندازه‌گیری‌شده و عکس بدون پرسپکتیو معتبرتر می‌شود.", color = Color(0xFFFFD18A), fontSize = 11.sp)
+                } else {
+                    Text("برای محاسبه تخمینی، ابتدا تحلیل صورت را اجرا کنید و فاصله واقعی بین مردمک‌ها را وارد کنید.", color = Color.LightGray, fontSize = 11.sp)
+                }
 
                 if (imageLoading) { LinearProgressIndicator(Modifier.fillMaxWidth(), color = Mint) }
                 imageError?.let { Text(it, color = Color(0xFFFF8A80), fontSize = 12.sp, lineHeight = 18.sp) }
@@ -317,6 +350,7 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
                             put("toothWidth", toothWidth); put("toothHeight", toothHeight)
                             put("verticalPosition", verticalPosition); put("midline", midline)
                             put("brightness", brightness); put("vitaShade", vitaShade); put("notes", caseNotes)
+                        put("interpupillaryMm", interpupillaryMmText)
                             put("widthFactors", org.json.JSONArray(toothWidthFactors.toList()))
                             put("heightFactors", org.json.JSONArray(toothHeightFactors.toList()))
                             put("rotations", org.json.JSONArray(toothRotations.toList()))
@@ -381,6 +415,7 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
                                     brightness = restoredSettings.optDouble("brightness", .92).toFloat()
                                     vitaShade = restoredSettings.optString("vitaShade", "A2")
                                     caseNotes = restoredSettings.optString("notes", "")
+                                    interpupillaryMmText = restoredSettings.optString("interpupillaryMm", "")
                                     fun restoreArray(key: String, target: MutableList<Float>) {
                                         val array = restoredSettings.optJSONArray(key) ?: return
                                         for (i in 0 until minOf(array.length(), target.size)) target[i] = array.optDouble(i, target[i].toDouble()).toFloat()
