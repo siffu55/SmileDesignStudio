@@ -121,6 +121,8 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
     var patientName by remember { mutableStateOf("") }
     var caseNotes by remember { mutableStateOf("") }
     var mouthPoints by remember { mutableStateOf<List<PointF>>(emptyList()) }
+    var eyeLinePoints by remember { mutableStateOf<List<PointF>>(emptyList()) }
+    var facialMidlinePoint by remember { mutableStateOf<PointF?>(null) }
     var analysisStatus by remember { mutableStateOf("تحلیل چهره هنوز انجام نشده است") }
     var analyzing by remember { mutableStateOf(false) }
     var zoom by remember { mutableFloatStateOf(1f) }
@@ -232,12 +234,27 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
                             val face = faces.maxByOrNull { it.boundingBox.width() * it.boundingBox.height() }
                             if (face == null) {
                                 mouthPoints = emptyList()
+                                eyeLinePoints = emptyList()
+                                facialMidlinePoint = null
                                 analysisStatus = "چهره پیدا نشد؛ عکس روبه‌رو و روشن انتخاب کنید."
                             } else {
                                 val upper = face.getContour(FaceContour.UPPER_LIP_TOP)?.points.orEmpty()
                                 val lower = face.getContour(FaceContour.LOWER_LIP_BOTTOM)?.points.orEmpty()
                                 mouthPoints = upper + lower
-                                analysisStatus = if (mouthPoints.size >= 6) "چهره و مرز لب شناسایی شد؛ طراحی را با کنترل‌ها تنظیم کنید." else "چهره شناسایی شد؛ برای استخراج لب عکس لبخند واضح‌تری انتخاب کنید."
+                                fun contourCenter(type: Int): PointF? {
+                                    val points = face.getContour(type)?.points.orEmpty()
+                                    if (points.isEmpty()) return null
+                                    return PointF(points.map { it.x }.average().toFloat(), points.map { it.y }.average().toFloat())
+                                }
+                                val leftEye = contourCenter(FaceContour.LEFT_EYE)
+                                val rightEye = contourCenter(FaceContour.RIGHT_EYE)
+                                eyeLinePoints = if (leftEye != null && rightEye != null) listOf(leftEye, rightEye) else emptyList()
+                                facialMidlinePoint = contourCenter(FaceContour.NOSE_BRIDGE) ?: contourCenter(FaceContour.NOSE_BOTTOM)
+                                analysisStatus = when {
+                                    mouthPoints.size >= 6 && eyeLinePoints.size == 2 && facialMidlinePoint != null -> "لب، خط بین چشم‌ها و مرجع خط وسط صورت شناسایی شدند؛ خطوط فقط راهنمای تصویری هستند."
+                                    mouthPoints.size >= 6 -> "لب شناسایی شد؛ نقاط چشم برای خط مرجع کافی نبودند."
+                                    else -> "چهره شناسایی شد؛ برای استخراج لب عکس لبخند واضح‌تری انتخاب کنید."
+                                }
                             }
                             analyzing = false
                             detector.close()
@@ -260,7 +277,7 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
                     if (current == null) {
                         Text("ابتدا عکس روبه‌رو و واضح بیمار را انتخاب کنید", color = Color.White, modifier = Modifier.padding(24.dp))
                     } else {
-                        SmilePreview(current, toothWidth, toothHeight, verticalPosition, midline, brightness, showGuides, mouthPoints, vitaShade, toothWidthFactors, toothHeightFactors, toothRotations, toothXOffsets, toothYOffsets, zoom, panX, panY, !showOriginal)
+                        SmilePreview(current, toothWidth, toothHeight, verticalPosition, midline, brightness, showGuides, mouthPoints, eyeLinePoints, facialMidlinePoint, vitaShade, toothWidthFactors, toothHeightFactors, toothRotations, toothXOffsets, toothYOffsets, zoom, panX, panY, !showOriginal)
                     }
                 }
                                 Button(
@@ -374,7 +391,9 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
                                     restoreArray("xOffsets", toothXOffsets)
                                     restoreArray("yOffsets", toothYOffsets)
                                     mouthPoints = emptyList()
-                                    caseStatus = "پرونده ${saved.id} و تنظیمات طراحی بازیابی شد؛ برای استخراج دوباره خطوط لب تحلیل را اجرا کنید."
+                                    eyeLinePoints = emptyList()
+                                    facialMidlinePoint = null
+                                    caseStatus = "پرونده ${saved.id} و تنظیمات طراحی بازیابی شد؛ برای استخراج دوباره خطوط صورت و لب تحلیل را اجرا کنید."
                                 } else caseStatus = "بازیابی عکس این پرونده ناموفق بود."
                             }, modifier = Modifier.weight(1f)) {
                                 Text("${saved.patientName.ifBlank { "بدون نام" }} · " + SimpleDateFormat("MM-dd HH:mm", Locale.US).format(Date(saved.createdAt)), color = Mint, maxLines = 1)
@@ -516,7 +535,7 @@ private fun SliderRow(label: String, value: Float, onValue: (Float) -> Unit, ran
 }
 
 @Composable
-private fun SmilePreview(bitmap: Bitmap, width: Float, height: Float, vertical: Float, midline: Float, brightness: Float, guides: Boolean, mouthPoints: List<PointF>, vitaShade: String, widthFactors: List<Float>, heightFactors: List<Float>, rotations: List<Float>, xOffsets: List<Float>, yOffsets: List<Float>, zoom: Float, panX: Float, panY: Float, showDesign: Boolean) {
+private fun SmilePreview(bitmap: Bitmap, width: Float, height: Float, vertical: Float, midline: Float, brightness: Float, guides: Boolean, mouthPoints: List<PointF>, eyeLinePoints: List<PointF>, facialMidlinePoint: PointF?, vitaShade: String, widthFactors: List<Float>, heightFactors: List<Float>, rotations: List<Float>, xOffsets: List<Float>, yOffsets: List<Float>, zoom: Float, panX: Float, panY: Float, showDesign: Boolean) {
     Canvas(Modifier.fillMaxWidth().fillMaxHeight()) {
         val image = bitmap.asImageBitmap()
         val scale = min(size.width / bitmap.width, size.height / bitmap.height) * zoom
@@ -585,6 +604,14 @@ private fun SmilePreview(bitmap: Bitmap, width: Float, height: Float, vertical: 
         if (guides) {
             drawLine(Mint.copy(alpha = .9f), androidx.compose.ui.geometry.Offset(centerX, top), androidx.compose.ui.geometry.Offset(centerX, top + drawnH), strokeWidth = 1.5f)
             drawLine(Color.Yellow.copy(alpha = .8f), androidx.compose.ui.geometry.Offset(left, base), androidx.compose.ui.geometry.Offset(left + drawnW, base), strokeWidth = 1.2f)
+            if (eyeLinePoints.size == 2) {
+                val a = eyeLinePoints[0]; val b = eyeLinePoints[1]
+                drawLine(Color.Cyan.copy(alpha = .9f), androidx.compose.ui.geometry.Offset(left + a.x * scale, top + a.y * scale), androidx.compose.ui.geometry.Offset(left + b.x * scale, top + b.y * scale), strokeWidth = 2f)
+            }
+            facialMidlinePoint?.let { point ->
+                val x = left + point.x * scale
+                drawLine(Color.Magenta.copy(alpha = .8f), androidx.compose.ui.geometry.Offset(x, top), androidx.compose.ui.geometry.Offset(x, top + drawnH), strokeWidth = 1.5f)
+            }
         }
     }
 }
