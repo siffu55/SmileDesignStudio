@@ -22,8 +22,8 @@ data class ToothPlacement(
 )
 
 object SmileGeometry {
-    private val anatomyWidth = floatArrayOf(.84f, .96f, .90f, 1.14f, 1.14f, .90f, .96f, .84f)
-    private val anatomyHeight = floatArrayOf(.80f, .88f, .94f, 1f, 1f, .94f, .88f, .80f)
+    private val anatomyWidth = floatArrayOf(.78f, .82f, .88f, 1.14f, 1.14f, .88f, .82f, .78f)
+    private val anatomyHeight = floatArrayOf(.82f, .90f, .94f, 1f, 1f, .94f, .90f, .82f)
 
     fun layout(
         imageWidth: Int,
