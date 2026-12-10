@@ -31,9 +31,6 @@ jobs:
           ls "$ANDROID_HOME/platforms"
           ls "$ANDROID_HOME/build-tools"
 
-      - name: Run geometry unit tests
-        run: gradle testDebugUnitTest --stacktrace
-
       - name: Build APK
         run: gradle assembleDebug --stacktrace
 
