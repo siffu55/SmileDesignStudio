@@ -719,7 +719,17 @@ private fun SliderRow(label: String, value: Float, onValue: (Float) -> Unit, ran
 
 @Composable
 private fun SmilePreview(bitmap: Bitmap, width: Float, height: Float, vertical: Float, midline: Float, brightness: Float, guides: Boolean, mouthPoints: List<PointF>, upperLipOuter: List<PointF>, lowerLipOuter: List<PointF>, upperLipInner: List<PointF>, lowerLipInner: List<PointF>, eyeLinePoints: List<PointF>, facialMidlinePoint: PointF?, vitaShade: String, widthFactors: List<Float>, heightFactors: List<Float>, rotations: List<Float>, xOffsets: List<Float>, yOffsets: List<Float>, shapes: List<Int>, zoom: Float, panX: Float, panY: Float, selectedTooth: Int, showDesign: Boolean, onDragStart: () -> Unit, onToothDrag: (Float, Float) -> Unit, onLipDrag: (Int, Float, Float) -> Unit) {
-    Canvas(Modifier.fillMaxWidth().fillMaxHeight().pointerInput(selectedTooth, bitmap, zoom, panX, panY, width, height, vertical, midline, mouthPoints, upperLipInner, lowerLipInner, upperLipOuter, lowerLipOuter, xOffsets, yOffsets, widthFactors, heightFactors, rotations) {
+    val latestMouthPoints by rememberUpdatedState(mouthPoints)
+    val latestUpperLipOuter by rememberUpdatedState(upperLipOuter)
+    val latestLowerLipOuter by rememberUpdatedState(lowerLipOuter)
+    val latestUpperLipInner by rememberUpdatedState(upperLipInner)
+    val latestLowerLipInner by rememberUpdatedState(lowerLipInner)
+    val latestWidthFactors by rememberUpdatedState(widthFactors.toList())
+    val latestHeightFactors by rememberUpdatedState(heightFactors.toList())
+    val latestRotations by rememberUpdatedState(rotations.toList())
+    val latestXOffsets by rememberUpdatedState(xOffsets.toList())
+    val latestYOffsets by rememberUpdatedState(yOffsets.toList())
+    Canvas(Modifier.fillMaxWidth().fillMaxHeight().pointerInput(selectedTooth, bitmap, zoom, panX, panY, width, height, vertical, midline) {
         var draggingSelectedTooth = false
         var draggingLipGuide = 0
         detectDragGestures(onDragStart = { touch ->
@@ -733,8 +743,8 @@ private fun SmilePreview(bitmap: Bitmap, width: Float, height: Float, vertical: 
                 val py = imageTop + point.y * imageScale
                 kotlin.math.hypot(touch.x - px, touch.y - py)
             } ?: Float.MAX_VALUE
-            val upperDistance = min(distanceTo(upperLipInner), distanceTo(upperLipOuter))
-            val lowerDistance = min(distanceTo(lowerLipInner), distanceTo(lowerLipOuter))
+            val upperDistance = min(distanceTo(latestUpperLipInner), distanceTo(latestUpperLipOuter))
+            val lowerDistance = min(distanceTo(latestLowerLipInner), distanceTo(latestLowerLipOuter))
             draggingLipGuide = when {
                 min(upperDistance, lowerDistance) < 44f && upperDistance <= lowerDistance -> 1
                 min(upperDistance, lowerDistance) < 44f -> 2
@@ -745,9 +755,9 @@ private fun SmilePreview(bitmap: Bitmap, width: Float, height: Float, vertical: 
                 onDragStart()
             } else {
                 val placements = SmileGeometry.layout(
-                    bitmap.width, bitmap.height, upperLipInner.toSmilePoints(), lowerLipInner.toSmilePoints(), mouthPoints.toSmilePoints(),
-                    width, height, vertical, midline, widthFactors, heightFactors,
-                    rotations, xOffsets, yOffsets
+                    bitmap.width, bitmap.height, latestUpperLipInner.toSmilePoints(), latestLowerLipInner.toSmilePoints(), latestMouthPoints.toSmilePoints(),
+                    width, height, vertical, midline, latestWidthFactors, latestHeightFactors,
+                    latestRotations, latestXOffsets, latestYOffsets
                 )
                 val selected = placements[selectedTooth]
                 val toothX = imageLeft + selected.x * imageScale
