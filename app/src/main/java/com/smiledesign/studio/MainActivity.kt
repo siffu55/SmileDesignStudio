@@ -343,6 +343,12 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
                         lowerLipInnerPoints = lowerLipInnerPoints.map { PointF(it.x + dx, it.y + dy) }
                         lowerLipOuterPoints = lowerLipOuterPoints.map { PointF(it.x + dx, it.y + dy) }
                     }
+                }, onTransform = { factor, dx, dy ->
+                    val oldZoom = zoom
+                    zoom = (zoom * factor).coerceIn(1f, 5f)
+                    panX += dx
+                    panY += dy
+                    if (zoom == 1f) { panX = 0f; panY = 0f }
                 }, onToothDrag = { dx, dy ->
                     val oneToothPx = ((mouthPoints.maxOfOrNull { it.x } ?: current.width * .6f) - (mouthPoints.minOfOrNull { it.x } ?: current.width * .4f)).coerceAtLeast(1f) / 8f
                     val activeLayout = SmileGeometry.layout(current.width, current.height, adjustedUpperInner.toSmilePoints(), adjustedLowerInner.toSmilePoints(), mouthPoints.toSmilePoints(), toothWidth, toothHeight, verticalPosition, midline, toothWidthFactors, toothHeightFactors, toothRotations, toothXOffsets, toothYOffsets)
@@ -740,7 +746,7 @@ private fun SliderRow(label: String, value: Float, onValue: (Float) -> Unit, ran
 }
 
 @Composable
-private fun SmilePreview(bitmap: Bitmap, width: Float, height: Float, vertical: Float, midline: Float, brightness: Float, guides: Boolean, mouthPoints: List<PointF>, upperLipOuter: List<PointF>, lowerLipOuter: List<PointF>, upperLipInner: List<PointF>, lowerLipInner: List<PointF>, eyeLinePoints: List<PointF>, facialMidlinePoint: PointF?, vitaShade: String, widthFactors: List<Float>, heightFactors: List<Float>, rotations: List<Float>, xOffsets: List<Float>, yOffsets: List<Float>, shapes: List<Int>, zoom: Float, panX: Float, panY: Float, selectedTooth: Int, showDesign: Boolean, editMode: String, onDragStart: () -> Unit, onToothDrag: (Float, Float) -> Unit, onLipDrag: (Int, Float, Float) -> Unit) {
+private fun SmilePreview(bitmap: Bitmap, width: Float, height: Float, vertical: Float, midline: Float, brightness: Float, guides: Boolean, mouthPoints: List<PointF>, upperLipOuter: List<PointF>, lowerLipOuter: List<PointF>, upperLipInner: List<PointF>, lowerLipInner: List<PointF>, eyeLinePoints: List<PointF>, facialMidlinePoint: PointF?, vitaShade: String, widthFactors: List<Float>, heightFactors: List<Float>, rotations: List<Float>, xOffsets: List<Float>, yOffsets: List<Float>, shapes: List<Int>, zoom: Float, panX: Float, panY: Float, selectedTooth: Int, showDesign: Boolean, editMode: String, onDragStart: () -> Unit, onToothDrag: (Float, Float) -> Unit, onLipDrag: (Int, Float, Float) -> Unit, onTransform: (Float, Float, Float) -> Unit) {
     val latestMouthPoints by rememberUpdatedState(mouthPoints)
     val latestUpperLipOuter by rememberUpdatedState(upperLipOuter)
     val latestLowerLipOuter by rememberUpdatedState(lowerLipOuter)
@@ -752,34 +758,37 @@ private fun SmilePreview(bitmap: Bitmap, width: Float, height: Float, vertical: 
     val latestXOffsets by rememberUpdatedState(xOffsets.toList())
     val latestYOffsets by rememberUpdatedState(yOffsets.toList())
     Canvas(Modifier.fillMaxWidth().fillMaxHeight().pointerInput(selectedTooth, bitmap, zoom, panX, panY, width, height, vertical, midline, editMode) {
-        var draggingSelectedTooth = false
-        var draggingLipGuide = 0
-        detectDragGestures(onDragStart = { touch ->
+        androidx.compose.foundation.gestures.awaitEachGesture {
+            val firstDown = awaitFirstDown(requireUnconsumed = false)
+            var activeLip = 0
+            var activeTooth = false
+            var movingImage = false
+            var previousCentroid = firstDown.position
+            var previousSpan = 0f
             val imageScale = min(size.width / bitmap.width, size.height / bitmap.height) * zoom
             val imageW = bitmap.width * imageScale
             val imageH = bitmap.height * imageScale
             val imageLeft = (size.width - imageW) / 2f + panX
             val imageTop = (size.height - imageH) / 2f + panY
-            fun distanceTo(points: List<PointF>): Float = points.minOfOrNull { point ->
-                val px = imageLeft + point.x * imageScale
-                val py = imageTop + point.y * imageScale
-                kotlin.math.hypot(touch.x - px, touch.y - py)
-            } ?: Float.MAX_VALUE
-            val upperDistance = min(distanceTo(latestUpperLipInner), distanceTo(latestUpperLipOuter))
-            val lowerDistance = min(distanceTo(latestLowerLipInner), distanceTo(latestLowerLipOuter))
-            draggingLipGuide = when (editMode) {
+            fun distanceTo(points: List<PointF>, touch: androidx.compose.ui.geometry.Offset): Float =
+                points.minOfOrNull { point ->
+                    val px = imageLeft + point.x * imageScale
+                    val py = imageTop + point.y * imageScale
+                    kotlin.math.hypot(touch.x - px, touch.y - py)
+                } ?: Float.MAX_VALUE
+            val upperDistance = min(distanceTo(latestUpperLipInner, firstDown.position), distanceTo(latestUpperLipOuter, firstDown.position))
+            val lowerDistance = min(distanceTo(latestLowerLipInner, firstDown.position), distanceTo(latestLowerLipOuter, firstDown.position))
+            activeLip = when (editMode) {
                 "لب بالا" -> if (latestUpperLipInner.isNotEmpty() || latestUpperLipOuter.isNotEmpty()) 1 else 0
                 "لب پایین" -> if (latestLowerLipInner.isNotEmpty() || latestLowerLipOuter.isNotEmpty()) 2 else 0
                 else -> when {
-                    min(upperDistance, lowerDistance) < 44f && upperDistance <= lowerDistance -> 1
-                    min(upperDistance, lowerDistance) < 44f -> 2
+                    min(upperDistance, lowerDistance) < 56f && upperDistance <= lowerDistance -> 1
+                    min(upperDistance, lowerDistance) < 56f -> 2
                     else -> 0
                 }
             }
-            if (draggingLipGuide != 0) {
-                draggingSelectedTooth = false
-                onDragStart()
-            } else if (editMode == "دندان") {
+            if (activeLip != 0) onDragStart()
+            if (activeLip == 0 && editMode == "دندان") {
                 val placements = SmileGeometry.layout(
                     bitmap.width, bitmap.height, latestUpperLipInner.toSmilePoints(), latestLowerLipInner.toSmilePoints(), latestMouthPoints.toSmilePoints(),
                     width, height, vertical, midline, latestWidthFactors, latestHeightFactors,
@@ -790,22 +799,50 @@ private fun SmilePreview(bitmap: Bitmap, width: Float, height: Float, vertical: 
                 val toothY = imageTop + selected.y * imageScale
                 val toothW = selected.width * imageScale
                 val toothH = selected.height * imageScale
-                draggingSelectedTooth = touch.x in (toothX - toothW * .12f)..(toothX + toothW * 1.12f) &&
-                    touch.y in (toothY - toothH * .12f)..(toothY + toothH * 1.08f)
-                if (draggingSelectedTooth) onDragStart()
+                activeTooth = firstDown.position.x in (toothX - toothW * .25f)..(toothX + toothW * 1.25f) &&
+                    firstDown.position.y in (toothY - toothH * .25f)..(toothY + toothH * 1.25f)
+                if (activeTooth) onDragStart()
             }
-        }, onDrag = { change, dragAmount ->
-            if (draggingLipGuide != 0) {
-                change.consume()
-                val imageScale = min(size.width / bitmap.width, size.height / bitmap.height) * zoom
-                onLipDrag(draggingLipGuide, dragAmount.x / imageScale, dragAmount.y / imageScale)
-            } else if (draggingSelectedTooth) {
-                change.consume()
-                onToothDrag(dragAmount.x, dragAmount.y)
-            }
-        }, onDragEnd = { draggingSelectedTooth = false; draggingLipGuide = 0 },
-            onDragCancel = { draggingSelectedTooth = false; draggingLipGuide = 0 })
-    }){
+            if (activeLip == 0 && !activeTooth) movingImage = true
+            do {
+                val event = awaitPointerEvent()
+                val pressed = event.changes.filter { it.pressed }
+                if (pressed.size >= 2) {
+                    val centroid = androidx.compose.ui.geometry.Offset(
+                        pressed.map { it.position.x }.average().toFloat(),
+                        pressed.map { it.position.y }.average().toFloat()
+                    )
+                    val span = pressed.map { change ->
+                        kotlin.math.hypot(change.position.x - centroid.x, change.position.y - centroid.y)
+                    }.average().toFloat()
+                    val zoomFactor = if (previousSpan > 0f && span > 0f) span / previousSpan else 1f
+                    val panDelta = centroid - previousCentroid
+                    onTransform(zoomFactor, panDelta.x, panDelta.y)
+                    previousCentroid = centroid
+                    previousSpan = span
+                    pressed.forEach { it.consume() }
+                } else if (pressed.size == 1) {
+                    val change = pressed.first()
+                    val delta = change.position - change.previousPosition
+                    if (activeLip != 0) {
+                        val scaleNow = min(size.width / bitmap.width, size.height / bitmap.height) * zoom
+                        if (scaleNow > 0f) onLipDrag(activeLip, delta.x / scaleNow, delta.y / scaleNow)
+                        change.consume()
+                    } else if (activeTooth) {
+                        onToothDrag(delta.x, delta.y)
+                        change.consume()
+                    } else if (movingImage) {
+                        onTransform(1f, delta.x, delta.y)
+                        change.consume()
+                    }
+                    previousCentroid = change.position
+                    previousSpan = 0f
+                } else {
+                    previousSpan = 0f
+                }
+            } while (event.changes.any { it.pressed })
+        }
+    }){ 
         val image = bitmap.asImageBitmap()
         val scale = min(size.width / bitmap.width, size.height / bitmap.height) * zoom
         val drawnW = bitmap.width * scale
