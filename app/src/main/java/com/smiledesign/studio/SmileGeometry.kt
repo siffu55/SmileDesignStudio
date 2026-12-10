@@ -57,7 +57,7 @@ object SmileGeometry {
         return (0 until 8).map { index ->
             val xOffset = xOffsets.getOrElse(index) { 0f }
             val yOffset = yOffsets.getOrElse(index) { 0f }
-            val x = left + step * (index + .5f) +
+            val x = (left + right) / 2f + (index - 3.5f) * scaledStep +
                 (midline - .5f) * imageWidth * .5f + xOffset * scaledStep
             val upperY = if (hasPairedLipCurves) sampleY(upperInner, x) else null
             val lowerY = if (hasPairedLipCurves) sampleY(lowerInner, x) else null
