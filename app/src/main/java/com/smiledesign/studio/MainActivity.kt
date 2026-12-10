@@ -96,7 +96,8 @@ private data class DesignSnapshot(
     val midline: Float, val brightness: Float, val vitaShade: String,
     val showGuides: Boolean, val selectedTooth: Int,
     val widthFactors: List<Float>, val heightFactors: List<Float>,
-    val rotations: List<Float>, val xOffsets: List<Float>, val yOffsets: List<Float>
+    val rotations: List<Float>, val xOffsets: List<Float>, val yOffsets: List<Float>,
+    val shapes: List<Int>
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -119,6 +120,7 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
     val toothRotations = remember { mutableStateListOf(0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f) }
     val toothXOffsets = remember { mutableStateListOf(0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f) }
     val toothYOffsets = remember { mutableStateListOf(0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f) }
+    val toothShapes = remember { mutableStateListOf(0, 0, 0, 0, 0, 0, 0, 0) }
     var selectedTooth by remember { mutableIntStateOf(2) }
     var patientName by remember { mutableStateOf("") }
     var caseNotes by remember { mutableStateOf("") }
@@ -139,7 +141,7 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
     fun takeSnapshot() = DesignSnapshot(
         toothWidth, toothHeight, verticalPosition, midline, brightness, vitaShade,
         showGuides, selectedTooth, toothWidthFactors.toList(), toothHeightFactors.toList(),
-        toothRotations.toList(), toothXOffsets.toList(), toothYOffsets.toList()
+        toothRotations.toList(), toothXOffsets.toList(), toothYOffsets.toList(), toothShapes.toList()
     )
     fun restoreSnapshot(s: DesignSnapshot) {
         toothWidth = s.toothWidth; toothHeight = s.toothHeight
@@ -151,6 +153,7 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
         s.rotations.forEachIndexed { i, v -> toothRotations[i] = v }
         s.xOffsets.forEachIndexed { i, v -> toothXOffsets[i] = v }
         s.yOffsets.forEachIndexed { i, v -> toothYOffsets[i] = v }
+        s.shapes.forEachIndexed { i, v -> toothShapes[i] = v }
     }
     fun saveCheckpoint() {
         undoStack.add(takeSnapshot())
@@ -326,7 +329,7 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
                         val source = bitmap
                         if (source != null) {
                             try {
-                                val output = renderDesign(source, toothWidth, toothHeight, verticalPosition, midline, brightness, vitaShade, mouthPoints, toothWidthFactors, toothHeightFactors, toothRotations, toothXOffsets, toothYOffsets, zoom, panX, panY)
+                                val output = renderDesign(source, toothWidth, toothHeight, verticalPosition, midline, brightness, vitaShade, mouthPoints, toothWidthFactors, toothHeightFactors, toothRotations, toothXOffsets, toothYOffsets, toothShapes, zoom, panX, panY)
                                 val values = ContentValues().apply {
                                     put(MediaStore.Images.Media.DISPLAY_NAME, "SmileDesign_${System.currentTimeMillis()}.png")
                                     put(MediaStore.Images.Media.MIME_TYPE, "image/png")
@@ -364,6 +367,7 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
                             put("rotations", org.json.JSONArray(toothRotations.toList()))
                             put("xOffsets", org.json.JSONArray(toothXOffsets.toList()))
                             put("yOffsets", org.json.JSONArray(toothYOffsets.toList()))
+                            put("toothShapes", org.json.JSONArray(toothShapes.toList()))
                         }
                         val saved = CaseVault.save(context, patientName, source, design, settings)
                         savedCases = CaseVault.list(context)
@@ -433,6 +437,9 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
                                     restoreArray("rotations", toothRotations)
                                     restoreArray("xOffsets", toothXOffsets)
                                     restoreArray("yOffsets", toothYOffsets)
+                                    restoredSettings.optJSONArray("toothShapes")?.let { shapes ->
+                                        for (i in 0 until minOf(shapes.length(), toothShapes.size)) toothShapes[i] = shapes.optInt(i, 0).coerceIn(0, 3)
+                                    }
                                     mouthPoints = emptyList()
                                     eyeLinePoints = emptyList()
                                     facialMidlinePoint = null
@@ -475,7 +482,13 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
                 SliderRow("چرخش دندان (درجه)", (toothRotations[selectedTooth] + 15f) / 30f, { toothRotations[selectedTooth] = it * 30f - 15f }, 0f..1f, onStart = { saveCheckpoint() })
                 SliderRow("جابجایی افقی دندان", toothXOffsets[selectedTooth] + .5f, { toothXOffsets[selectedTooth] = it - .5f }, 0f..1f, onStart = { saveCheckpoint() })
                 SliderRow("جابجایی عمودی دندان", toothYOffsets[selectedTooth] + .5f, { toothYOffsets[selectedTooth] = it - .5f }, 0f..1f, onStart = { saveCheckpoint() })
-                OutlinedButton(onClick = { saveCheckpoint(); toothWidthFactors.indices.forEach { toothWidthFactors[it] = 1f; toothHeightFactors[it] = 1f; toothRotations[it] = 0f; toothXOffsets[it] = 0f; toothYOffsets[it] = 0f } }, modifier = Modifier.fillMaxWidth()) { Text("بازنشانی فرم دندان‌ها", color = Mint) }
+                Text("فرم آناتومیک دندان انتخاب‌شده", color = Color.White, fontSize = 13.sp)
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("طبیعی", "مربعی", "بیضی", "مخروطی").forEachIndexed { index, label ->
+                        FilterChip(selected = toothShapes[selectedTooth] == index, onClick = { saveCheckpoint(); toothShapes[selectedTooth] = index }, label = { Text(label) }, colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Mint, selectedLabelColor = Navy, labelColor = Color.White))
+                    }
+                }
+                OutlinedButton(onClick = { saveCheckpoint(); toothWidthFactors.indices.forEach { toothWidthFactors[it] = 1f; toothHeightFactors[it] = 1f; toothRotations[it] = 0f; toothXOffsets[it] = 0f; toothYOffsets[it] = 0f; toothShapes[it] = 0 } }, modifier = Modifier.fillMaxWidth()) { Text("بازنشانی فرم دندان‌ها", color = Mint) }
                 SliderRow("عرض قوس دندانی", toothWidth, { toothWidth = it }, .35f..1f, onStart = { saveCheckpoint() })
                 SliderRow("ارتفاع دندان‌ها", toothHeight, { toothHeight = it }, .25f..0.9f, onStart = { saveCheckpoint() })
                 SliderRow("موقعیت عمودی", verticalPosition, { verticalPosition = it }, .50f..0.92f, onStart = { saveCheckpoint() })
@@ -504,7 +517,7 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
     }
 }
 
-private fun renderDesign(source: Bitmap, width: Float, height: Float, vertical: Float, midline: Float, brightness: Float, shadeName: String, mouthPoints: List<PointF>, widthFactors: List<Float>, heightFactors: List<Float>, rotations: List<Float>, xOffsets: List<Float>, yOffsets: List<Float>, zoom: Float, panX: Float, panY: Float): Bitmap {
+private fun renderDesign(source: Bitmap, width: Float, height: Float, vertical: Float, midline: Float, brightness: Float, shadeName: String, mouthPoints: List<PointF>, widthFactors: List<Float>, heightFactors: List<Float>, rotations: List<Float>, xOffsets: List<Float>, yOffsets: List<Float>, shapes: List<Int>, zoom: Float, panX: Float, panY: Float): Bitmap {
     val result = source.copy(Bitmap.Config.ARGB_8888, true)
     val canvas = android.graphics.Canvas(result)
     canvas.save()
@@ -544,12 +557,14 @@ private fun renderDesign(source: Bitmap, width: Float, height: Float, vertical: 
         val anatomicalWidth = when (i) { 3, 4 -> 1.14f; 2, 5 -> .94f; 1, 6 -> .84f; else -> .76f }
         val w = toothWidth * anatomicalWidth * widthFactors[i]
         val y = centerY + kotlin.math.abs(relative) * toothHeight * .055f + yOffsets[i] * toothHeight
+        val shape = shapes.getOrElse(i) { 0 }
         val p = android.graphics.Path().apply {
-            moveTo(x+w*.12f,y)
-            quadTo(x+w*.5f,y-h*.10f,x+w*.88f,y)
-            quadTo(x+w*1.02f,y+h*.58f,x+w*.82f,y+h*.92f)
-            quadTo(x+w*.5f,y+h*1.04f,x+w*.18f,y+h*.92f)
-            quadTo(x-w*.02f,y+h*.58f,x+w*.12f,y)
+            when (shape) {
+                1 -> { moveTo(x+w*.08f,y); quadTo(x+w*.5f,y-h*.06f,x+w*.92f,y); quadTo(x+w*1.01f,y+h*.72f,x+w*.90f,y+h*.94f); quadTo(x+w*.5f,y+h*1.01f,x+w*.10f,y+h*.94f); quadTo(x-w*.01f,y+h*.72f,x+w*.08f,y); }
+                2 -> { moveTo(x+w*.18f,y); quadTo(x+w*.5f,y-h*.12f,x+w*.82f,y); quadTo(x+w*1.06f,y+h*.46f,x+w*.76f,y+h*.96f); quadTo(x+w*.5f,y+h*1.08f,x+w*.24f,y+h*.96f); quadTo(x-w*.06f,y+h*.46f,x+w*.18f,y); }
+                3 -> { moveTo(x+w*.22f,y); quadTo(x+w*.5f,y-h*.06f,x+w*.78f,y); quadTo(x+w*1.03f,y+h*.58f,x+w*.78f,y+h*.94f); quadTo(x+w*.5f,y+h*1.02f,x+w*.22f,y+h*.94f); quadTo(x-w*.03f,y+h*.58f,x+w*.22f,y); }
+                else -> { moveTo(x+w*.12f,y); quadTo(x+w*.5f,y-h*.10f,x+w*.88f,y); quadTo(x+w*1.02f,y+h*.58f,x+w*.82f,y+h*.92f); quadTo(x+w*.5f,y+h*1.04f,x+w*.18f,y+h*.92f); quadTo(x-w*.02f,y+h*.58f,x+w*.12f,y); }
+            }
             close()
         }
         canvas.save()
@@ -583,7 +598,7 @@ private fun SliderRow(label: String, value: Float, onValue: (Float) -> Unit, ran
 }
 
 @Composable
-private fun SmilePreview(bitmap: Bitmap, width: Float, height: Float, vertical: Float, midline: Float, brightness: Float, guides: Boolean, mouthPoints: List<PointF>, eyeLinePoints: List<PointF>, facialMidlinePoint: PointF?, vitaShade: String, widthFactors: List<Float>, heightFactors: List<Float>, rotations: List<Float>, xOffsets: List<Float>, yOffsets: List<Float>, zoom: Float, panX: Float, panY: Float, selectedTooth: Int, showDesign: Boolean, onDragStart: () -> Unit, onToothDrag: (Float, Float) -> Unit) {
+private fun SmilePreview(bitmap: Bitmap, width: Float, height: Float, vertical: Float, midline: Float, brightness: Float, guides: Boolean, mouthPoints: List<PointF>, eyeLinePoints: List<PointF>, facialMidlinePoint: PointF?, vitaShade: String, widthFactors: List<Float>, heightFactors: List<Float>, rotations: List<Float>, xOffsets: List<Float>, yOffsets: List<Float>, shapes: List<Int>, zoom: Float, panX: Float, panY: Float, selectedTooth: Int, showDesign: Boolean, onDragStart: () -> Unit, onToothDrag: (Float, Float) -> Unit) {
     Canvas(Modifier.fillMaxWidth().fillMaxHeight().pointerInput(selectedTooth, bitmap, zoom, panX, panY, width, height, vertical, midline, mouthPoints, xOffsets, yOffsets, widthFactors, heightFactors) {
         var draggingSelectedTooth = false
         detectDragGestures(onDragStart = { touch ->
@@ -647,12 +662,14 @@ private fun SmilePreview(bitmap: Bitmap, width: Float, height: Float, vertical: 
             val anatomicalWidth = when (i) { 3, 4 -> 1.14f; 2, 5 -> .94f; 1, 6 -> .84f; else -> .76f }
             val w = toothW * anatomicalWidth * widthFactors[i]
             val y = base + kotlin.math.abs(relative) * toothH * .055f + yOffsets[i] * toothH
+            val shape = shapes.getOrElse(i) { 0 }
             val path = Path().apply {
-                moveTo(x + w * .12f, y)
-                quadraticTo(x + w * .5f, y - h * .10f, x + w * .88f, y)
-                quadraticTo(x + w * 1.02f, y + h * .58f, x + w * .82f, y + h * .92f)
-                quadraticTo(x + w * .5f, y + h * 1.04f, x + w * .18f, y + h * .92f)
-                quadraticTo(x - w * .02f, y + h * .58f, x + w * .12f, y)
+                when (shape) {
+                    1 -> { moveTo(x+w*.08f,y); quadraticTo(x+w*.5f,y-h*.06f,x+w*.92f,y); quadraticTo(x+w*1.01f,y+h*.72f,x+w*.90f,y+h*.94f); quadraticTo(x+w*.5f,y+h*1.01f,x+w*.10f,y+h*.94f); quadraticTo(x-w*.01f,y+h*.72f,x+w*.08f,y) }
+                    2 -> { moveTo(x+w*.18f,y); quadraticTo(x+w*.5f,y-h*.12f,x+w*.82f,y); quadraticTo(x+w*1.06f,y+h*.46f,x+w*.76f,y+h*.96f); quadraticTo(x+w*.5f,y+h*1.08f,x+w*.24f,y+h*.96f); quadraticTo(x-w*.06f,y+h*.46f,x+w*.18f,y) }
+                    3 -> { moveTo(x+w*.22f,y); quadraticTo(x+w*.5f,y-h*.06f,x+w*.78f,y); quadraticTo(x+w*1.03f,y+h*.58f,x+w*.78f,y+h*.94f); quadraticTo(x+w*.5f,y+h*1.02f,x+w*.22f,y+h*.94f); quadraticTo(x-w*.03f,y+h*.58f,x+w*.22f,y) }
+                    else -> { moveTo(x+w*.12f,y); quadraticTo(x+w*.5f,y-h*.10f,x+w*.88f,y); quadraticTo(x+w*1.02f,y+h*.58f,x+w*.82f,y+h*.92f); quadraticTo(x+w*.5f,y+h*1.04f,x+w*.18f,y+h*.92f); quadraticTo(x-w*.02f,y+h*.58f,x+w*.12f,y) }
+                }
                 close()
             }
             val baseShade = when (vitaShade) {
