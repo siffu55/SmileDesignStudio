@@ -85,6 +85,14 @@ private val Panel = Color(0xFF1B2D38)
 private val Mint = Color(0xFF40C9AE)
 private val Ivory = Color(0xFFFFFDF5)
 
+private data class DesignSnapshot(
+    val toothWidth: Float, val toothHeight: Float, val verticalPosition: Float,
+    val midline: Float, val brightness: Float, val vitaShade: String,
+    val showGuides: Boolean, val selectedTooth: Int,
+    val widthFactors: List<Float>, val heightFactors: List<Float>,
+    val rotations: List<Float>, val xOffsets: List<Float>, val yOffsets: List<Float>
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
@@ -112,6 +120,42 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
     var zoom by remember { mutableFloatStateOf(1f) }
     var panX by remember { mutableFloatStateOf(0f) }
     var panY by remember { mutableFloatStateOf(0f) }
+    var showOriginal by remember { mutableStateOf(false) }
+    val undoStack = remember { mutableStateListOf<DesignSnapshot>() }
+    val redoStack = remember { mutableStateListOf<DesignSnapshot>() }
+    fun takeSnapshot() = DesignSnapshot(
+        toothWidth, toothHeight, verticalPosition, midline, brightness, vitaShade,
+        showGuides, selectedTooth, toothWidthFactors.toList(), toothHeightFactors.toList(),
+        toothRotations.toList(), toothXOffsets.toList(), toothYOffsets.toList()
+    )
+    fun restoreSnapshot(s: DesignSnapshot) {
+        toothWidth = s.toothWidth; toothHeight = s.toothHeight
+        verticalPosition = s.verticalPosition; midline = s.midline
+        brightness = s.brightness; vitaShade = s.vitaShade
+        showGuides = s.showGuides; selectedTooth = s.selectedTooth
+        s.widthFactors.forEachIndexed { i, v -> toothWidthFactors[i] = v }
+        s.heightFactors.forEachIndexed { i, v -> toothHeightFactors[i] = v }
+        s.rotations.forEachIndexed { i, v -> toothRotations[i] = v }
+        s.xOffsets.forEachIndexed { i, v -> toothXOffsets[i] = v }
+        s.yOffsets.forEachIndexed { i, v -> toothYOffsets[i] = v }
+    }
+    fun saveCheckpoint() {
+        undoStack.add(takeSnapshot())
+        if (undoStack.size > 30) undoStack.removeAt(0)
+        redoStack.clear()
+    }
+    fun undoDesign() {
+        if (undoStack.isNotEmpty()) {
+            redoStack.add(takeSnapshot())
+            restoreSnapshot(undoStack.removeAt(undoStack.lastIndex))
+        }
+    }
+    fun redoDesign() {
+        if (redoStack.isNotEmpty()) {
+            undoStack.add(takeSnapshot())
+            restoreSnapshot(redoStack.removeAt(redoStack.lastIndex))
+        }
+    }
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
     var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
@@ -208,7 +252,7 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
                     if (current == null) {
                         Text("ابتدا عکس روبه‌رو و واضح بیمار را انتخاب کنید", color = Color.White, modifier = Modifier.padding(24.dp))
                     } else {
-                        SmilePreview(current, toothWidth, toothHeight, verticalPosition, midline, brightness, showGuides, mouthPoints, vitaShade, toothWidthFactors, toothHeightFactors, toothRotations, toothXOffsets, toothYOffsets, zoom, panX, panY)
+                        SmilePreview(current, toothWidth, toothHeight, verticalPosition, midline, brightness, showGuides, mouthPoints, vitaShade, toothWidthFactors, toothHeightFactors, toothRotations, toothXOffsets, toothYOffsets, zoom, panX, panY, !showOriginal)
                     }
                 }
                                 Button(
@@ -223,8 +267,13 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
                                     put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/SmileDesignStudio")
                                 }
                                 val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-                                if (uri != null) context.contentResolver.openOutputStream(uri)?.use { output.compress(Bitmap.CompressFormat.PNG, 100, it) }
-                                Toast.makeText(context, if (uri != null) "تصویر طراحی در گالری ذخیره شد" else "ذخیره تصویر ناموفق بود", Toast.LENGTH_LONG).show()
+                                val saved = if (uri != null) {
+                                    context.contentResolver.openOutputStream(uri)?.use { stream ->
+                                        output.compress(Bitmap.CompressFormat.PNG, 100, stream)
+                                    } ?: false
+                                } else false
+                                if (!saved && uri != null) context.contentResolver.delete(uri, null, null)
+                                Toast.makeText(context, if (saved) "تصویر طراحی در گالری ذخیره شد" else "ذخیره تصویر ناموفق بود", Toast.LENGTH_LONG).show()
                             } catch (error: Exception) {
                                 Toast.makeText(context, "خطا در ذخیره: ${error.localizedMessage}", Toast.LENGTH_LONG).show()
                             }
@@ -235,13 +284,20 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
                     colors = ButtonDefaults.buttonColors(containerColor = Mint)
                 ) { Text("ذخیره تصویر طراحی در گالری", color = Navy, fontWeight = FontWeight.Bold) }
 
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { OutlinedButton(onClick = { zoom = (zoom / 1.2f).coerceAtLeast(1f); if (zoom == 1f) { panX = 0f; panY = 0f } }, modifier = Modifier.weight(1f)) { Text("کوچک‌نمایی", color = Mint) }; OutlinedButton(onClick = { zoom = (zoom * 1.2f).coerceAtMost(4f) }, modifier = Modifier.weight(1f)) { Text("بزرگ‌نمایی", color = Mint) }; OutlinedButton(onClick = { zoom = 1f; panX = 0f; panY = 0f }, modifier = Modifier.weight(1f)) { Text("مرکز", color = Mint) } }
-                Spacer(Modifier.height(16.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { zoom = (zoom / 1.2f).coerceAtLeast(1f); if (zoom == 1f) { panX = 0f; panY = 0f } }, modifier = Modifier.weight(1f)) { Text("−", color = Mint) }
                     OutlinedButton(onClick = { zoom = (zoom * 1.2f).coerceAtMost(4f) }, modifier = Modifier.weight(1f)) { Text("+", color = Mint) }
                     OutlinedButton(onClick = { zoom = 1f; panX = 0f; panY = 0f }, modifier = Modifier.weight(1f)) { Text("بازنشانی بزرگ‌نمایی", color = Mint) }
                 }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { undoDesign() }, enabled = undoStack.isNotEmpty(), modifier = Modifier.weight(1f)) { Text("بازگشت", color = Mint) }
+                    OutlinedButton(onClick = { redoDesign() }, enabled = redoStack.isNotEmpty(), modifier = Modifier.weight(1f)) { Text("تکرار", color = Mint) }
+                    OutlinedButton(onClick = { saveCheckpoint() }, modifier = Modifier.weight(1f)) { Text("ثبت نقطه", color = Mint) }
+                }
+                OutlinedButton(onClick = { showOriginal = !showOriginal }, modifier = Modifier.fillMaxWidth(), enabled = bitmap != null) {
+                    Text(if (showOriginal) "نمایش طرح لبخند" else "مقایسه با عکس اصلی", color = Mint)
+                }
+                Text(if (showOriginal) "نمایش عکس اصلی بدون لایه طراحی" else "پیش‌نمایش طراحی فعال است", color = Color.LightGray, fontSize = 11.sp)
                 Text("تنظیمات طراحی", color = Mint, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                 Text("اصلاح مستقل دندان‌ها", color = Mint, fontWeight = FontWeight.Bold, fontSize = 17.sp)
                 Text("دندان مورد نظر را انتخاب کنید؛ تغییرات فقط روی همان دندان اعمال می‌شود.", color = Color.LightGray, fontSize = 12.sp)
@@ -255,7 +311,7 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
                 SliderRow("چرخش دندان (درجه)", (toothRotations[selectedTooth] + 15f) / 30f, { toothRotations[selectedTooth] = it * 30f - 15f }, 0f..1f)
                 SliderRow("جابجایی افقی دندان", toothXOffsets[selectedTooth] + .5f, { toothXOffsets[selectedTooth] = it - .5f }, 0f..1f)
                 SliderRow("جابجایی عمودی دندان", toothYOffsets[selectedTooth] + .5f, { toothYOffsets[selectedTooth] = it - .5f }, 0f..1f)
-                OutlinedButton(onClick = { toothWidthFactors.indices.forEach { toothWidthFactors[it] = 1f; toothHeightFactors[it] = 1f; toothRotations[it] = 0f; toothXOffsets[it] = 0f; toothYOffsets[it] = 0f } }, modifier = Modifier.fillMaxWidth()) { Text("بازنشانی فرم دندان‌ها", color = Mint) }
+                OutlinedButton(onClick = { saveCheckpoint(); toothWidthFactors.indices.forEach { toothWidthFactors[it] = 1f; toothHeightFactors[it] = 1f; toothRotations[it] = 0f; toothXOffsets[it] = 0f; toothYOffsets[it] = 0f } }, modifier = Modifier.fillMaxWidth()) { Text("بازنشانی فرم دندان‌ها", color = Mint) }
                 SliderRow("عرض قوس دندانی", toothWidth, { toothWidth = it }, .35f..1f)
                 SliderRow("ارتفاع دندان‌ها", toothHeight, { toothHeight = it }, .25f..0.9f)
                 SliderRow("موقعیت عمودی", verticalPosition, { verticalPosition = it }, .50f..0.92f)
@@ -274,7 +330,7 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
                     Checkbox(checked = showGuides, onCheckedChange = { showGuides = it }, colors = CheckboxDefaults.colors(checkedColor = Mint))
                     Text("نمایش خط وسط و خطوط راهنما", color = Color.White)
                 }
-                OutlinedButton(onClick = { toothWidth = .72f; toothHeight = .58f; verticalPosition = .72f; midline = .50f; brightness = .92f; showGuides = true }, modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(onClick = { saveCheckpoint(); toothWidth = .72f; toothHeight = .58f; verticalPosition = .72f; midline = .50f; brightness = .92f; showGuides = true }, modifier = Modifier.fillMaxWidth()) {
                     Text("بازنشانی تنظیمات", color = Mint)
                 }
                 Spacer(Modifier.height(12.dp))
@@ -358,7 +414,7 @@ private fun SliderRow(label: String, value: Float, onValue: (Float) -> Unit, ran
 }
 
 @Composable
-private fun SmilePreview(bitmap: Bitmap, width: Float, height: Float, vertical: Float, midline: Float, brightness: Float, guides: Boolean, mouthPoints: List<PointF>, vitaShade: String, widthFactors: List<Float>, heightFactors: List<Float>, rotations: List<Float>, xOffsets: List<Float>, yOffsets: List<Float>, zoom: Float, panX: Float, panY: Float) {
+private fun SmilePreview(bitmap: Bitmap, width: Float, height: Float, vertical: Float, midline: Float, brightness: Float, guides: Boolean, mouthPoints: List<PointF>, vitaShade: String, widthFactors: List<Float>, heightFactors: List<Float>, rotations: List<Float>, xOffsets: List<Float>, yOffsets: List<Float>, zoom: Float, panX: Float, panY: Float, showDesign: Boolean) {
     Canvas(Modifier.fillMaxWidth().fillMaxHeight()) {
         val image = bitmap.asImageBitmap()
         val scale = min(size.width / bitmap.width, size.height / bitmap.height) * zoom
@@ -367,6 +423,7 @@ private fun SmilePreview(bitmap: Bitmap, width: Float, height: Float, vertical: 
         val left = (size.width - drawnW) / 2f + panX
         val top = (size.height - drawnH) / 2f + panY
         drawImage(image, dstOffset = androidx.compose.ui.unit.IntOffset(left.toInt(), top.toInt()), dstSize = androidx.compose.ui.unit.IntSize(drawnW.toInt(), drawnH.toInt()))
+        if (!showDesign) return@Canvas
         val detected = mouthPoints.size >= 6
         val mouthLeft = if (detected) mouthPoints.minOf { it.x } else bitmap.width * midline - bitmap.width * width * .31f
         val mouthRight = if (detected) mouthPoints.maxOf { it.x } else bitmap.width * midline + bitmap.width * width * .31f
