@@ -2,6 +2,10 @@ package com.smiledesign.studio
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.pdf.PdfDocument
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import android.graphics.ImageDecoder
 import android.os.Build
 import android.net.Uri
@@ -121,6 +125,8 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
     var panX by remember { mutableFloatStateOf(0f) }
     var panY by remember { mutableFloatStateOf(0f) }
     var showOriginal by remember { mutableStateOf(false) }
+    var savedCases by remember { mutableStateOf(CaseVault.list(context = androidx.compose.ui.platform.LocalContext.current)) }
+    var caseStatus by remember { mutableStateOf<String?>(null) }
     val undoStack = remember { mutableStateListOf<DesignSnapshot>() }
     val redoStack = remember { mutableStateListOf<DesignSnapshot>() }
     fun takeSnapshot() = DesignSnapshot(
@@ -284,6 +290,80 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
                     colors = ButtonDefaults.buttonColors(containerColor = Mint)
                 ) { Text("ذخیره تصویر طراحی در گالری", color = Navy, fontWeight = FontWeight.Bold) }
 
+                Button(onClick = {
+                    val source = bitmap
+                    if (source != null) runCatching {
+                        val design = renderDesign(source, toothWidth, toothHeight, verticalPosition, midline, brightness, vitaShade, mouthPoints, toothWidthFactors, toothHeightFactors, toothRotations, toothXOffsets, toothYOffsets, zoom, panX, panY)
+                        val settings = org.json.JSONObject().apply {
+                            put("toothWidth", toothWidth); put("toothHeight", toothHeight)
+                            put("verticalPosition", verticalPosition); put("midline", midline)
+                            put("brightness", brightness); put("vitaShade", vitaShade)
+                            put("widthFactors", org.json.JSONArray(toothWidthFactors.toList()))
+                            put("heightFactors", org.json.JSONArray(toothHeightFactors.toList()))
+                            put("rotations", org.json.JSONArray(toothRotations.toList()))
+                            put("xOffsets", org.json.JSONArray(toothXOffsets.toList()))
+                            put("yOffsets", org.json.JSONArray(toothYOffsets.toList()))
+                        }
+                        val saved = CaseVault.save(context, patientName, source, design, settings)
+                        savedCases = CaseVault.list(context)
+                        caseStatus = "پرونده آفلاین ذخیره شد: ${saved.id}"
+                    }.onFailure { caseStatus = "ذخیره پرونده ناموفق بود: ${it.localizedMessage}" }
+                }, modifier = Modifier.fillMaxWidth(), enabled = bitmap != null, colors = ButtonDefaults.buttonColors(containerColor = Mint)) {
+                    Text("ذخیره پرونده بیمار در حافظه خصوصی برنامه", color = Navy, fontWeight = FontWeight.Bold)
+                }
+                Button(onClick = {
+                    val source = bitmap
+                    if (source != null) runCatching {
+                        val design = renderDesign(source, toothWidth, toothHeight, verticalPosition, midline, brightness, vitaShade, mouthPoints, toothWidthFactors, toothHeightFactors, toothRotations, toothXOffsets, toothYOffsets, zoom, panX, panY)
+                        val pdf = PdfDocument()
+                        val page = pdf.startPage(PdfDocument.PageInfo.Builder(1240, 1754, 1).create())
+                        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+                        paint.color = android.graphics.Color.rgb(20, 45, 55); paint.textSize = 42f; paint.typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
+                        page.canvas.drawText("SMILE DESIGN REPORT", 60f, 85f, paint)
+                        paint.textSize = 28f; paint.typeface = android.graphics.Typeface.DEFAULT
+                        page.canvas.drawText("Patient: ${patientName.ifBlank { "Not specified" }}", 60f, 140f, paint)
+                        page.canvas.drawText("Date: " + SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date()), 60f, 185f, paint)
+                        val scale = minOf(1120f / design.width, 1260f / design.height)
+                        val dst = android.graphics.RectF(60f, 230f, 60f + design.width * scale, 230f + design.height * scale)
+                        page.canvas.drawBitmap(design, null, dst, paint)
+                        paint.textSize = 20f
+                        page.canvas.drawText("VITA shade: ${vitaShade} | Face/lip contour analysis: ${if (mouthPoints.size >= 6) "detected" else "not available"}", 60f, 1540f, paint)
+                        page.canvas.drawText("Visual simulation only. Verify clinically; not a treatment prescription.", 60f, 1600f, paint)
+                        pdf.finishPage(page)
+                        val values = ContentValues().apply {
+                            put(MediaStore.MediaColumns.DISPLAY_NAME, "SmileReport_${System.currentTimeMillis()}.pdf")
+                            put(MediaStore.MediaColumns.MIME_TYPE, "application/pdf")
+                            put(MediaStore.MediaColumns.RELATIVE_PATH, "Documents/SmileDesignStudio")
+                        }
+                        val uri = context.contentResolver.insert(MediaStore.Files.getContentUri("external"), values)
+                        val written = if (uri != null) context.contentResolver.openOutputStream(uri)?.use { pdf.writeTo(it); true } ?: false else false
+                        pdf.close()
+                        if (!written && uri != null) context.contentResolver.delete(uri, null, null)
+                        caseStatus = if (written) "گزارش PDF در Documents/SmileDesignStudio ذخیره شد." else "ذخیره PDF ناموفق بود."
+                    }.onFailure { caseStatus = "ساخت PDF ناموفق بود: ${it.localizedMessage}" }
+                }, modifier = Modifier.fillMaxWidth(), enabled = bitmap != null) { Text("تهیه گزارش PDF", color = Mint) }
+                caseStatus?.let { Text(it, color = Mint, fontSize = 12.sp) }
+                if (savedCases.isNotEmpty()) {
+                    Text("پرونده‌های ذخیره‌شده", color = Mint, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                    savedCases.take(8).forEach { saved ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            OutlinedButton(onClick = {
+                                val restored = CaseVault.loadPhoto(saved)
+                                if (restored != null) {
+                                    bitmap = restored
+                                    patientName = saved.patientName
+                                    caseStatus = "عکس اصلی پرونده ${saved.id} بازیابی شد. تنظیمات در فایل پرونده نگهداری شده‌اند."
+                                    mouthPoints = emptyList()
+                                } else caseStatus = "بازیابی عکس این پرونده ناموفق بود."
+                            }, modifier = Modifier.weight(1f)) {
+                                Text("${saved.patientName.ifBlank { "بدون نام" }} · " + SimpleDateFormat("MM-dd HH:mm", Locale.US).format(Date(saved.createdAt)), color = Mint, maxLines = 1)
+                            }
+                            OutlinedButton(onClick = {
+                                if (CaseVault.delete(saved)) savedCases = CaseVault.list(context)
+                            }) { Text("حذف", color = Color(0xFFFF8A80)) }
+                        }
+                    }
+                }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { zoom = (zoom / 1.2f).coerceAtLeast(1f); if (zoom == 1f) { panX = 0f; panY = 0f } }, modifier = Modifier.weight(1f)) { Text("−", color = Mint) }
                     OutlinedButton(onClick = { zoom = (zoom * 1.2f).coerceAtMost(4f) }, modifier = Modifier.weight(1f)) { Text("+", color = Mint) }
