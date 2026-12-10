@@ -457,12 +457,12 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
                 Text("اصلاح مستقل دندان‌ها", color = Mint, fontWeight = FontWeight.Bold, fontSize = 17.sp)
                 Text("دندان مورد نظر را انتخاب کنید؛ تغییرات فقط روی همان دندان اعمال می‌شود.", color = Color.LightGray, fontSize = 12.sp)
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    listOf("13", "12", "11", "21", "22", "23", "24", "25").forEachIndexed { index, label ->
+                    listOf("14", "13", "12", "11", "21", "22", "23", "24").forEachIndexed { index, label ->
                         FilterChip(selected = selectedTooth == index, onClick = { selectedTooth = index }, label = { Text(label) }, colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Mint, selectedLabelColor = Navy, labelColor = Color.White))
                     }
                 }
-                SliderRow("عرض دندان ${listOf("13", "12", "11", "21", "22", "23", "24", "25")[selectedTooth]}", toothWidthFactors[selectedTooth], { toothWidthFactors[selectedTooth] = it }, .65f..1.35f)
-                SliderRow("طول دندان ${listOf("13", "12", "11", "21", "22", "23", "24", "25")[selectedTooth]}", toothHeightFactors[selectedTooth], { toothHeightFactors[selectedTooth] = it }, .65f..1.35f)
+                SliderRow("عرض دندان ${listOf("14", "13", "12", "11", "21", "22", "23", "24")[selectedTooth]}", toothWidthFactors[selectedTooth], { toothWidthFactors[selectedTooth] = it }, .65f..1.35f)
+                SliderRow("طول دندان ${listOf("14", "13", "12", "11", "21", "22", "23", "24")[selectedTooth]}", toothHeightFactors[selectedTooth], { toothHeightFactors[selectedTooth] = it }, .65f..1.35f)
                 SliderRow("چرخش دندان (درجه)", (toothRotations[selectedTooth] + 15f) / 30f, { toothRotations[selectedTooth] = it * 30f - 15f }, 0f..1f)
                 SliderRow("جابجایی افقی دندان", toothXOffsets[selectedTooth] + .5f, { toothXOffsets[selectedTooth] = it - .5f }, 0f..1f)
                 SliderRow("جابجایی عمودی دندان", toothYOffsets[selectedTooth] + .5f, { toothYOffsets[selectedTooth] = it - .5f }, 0f..1f)
