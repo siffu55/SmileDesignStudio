@@ -142,6 +142,8 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
     var panX by remember { mutableFloatStateOf(0f) }
     var panY by remember { mutableFloatStateOf(0f) }
     var showOriginal by remember { mutableStateOf(false) }
+    var editMode by remember { mutableStateOf("دندان") }
+    var showAdvancedPanel by remember { mutableStateOf(false) }
     var savedCases by remember { mutableStateOf(CaseVault.list(context)) }
     var caseStatus by remember { mutableStateOf<String?>(null) }
     val undoStack = remember { mutableStateListOf<DesignSnapshot>() }
@@ -328,12 +330,12 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
                 if (imageLoading) { LinearProgressIndicator(Modifier.fillMaxWidth(), color = Mint) }
                 imageError?.let { Text(it, color = Color(0xFFFF8A80), fontSize = 12.sp, lineHeight = 18.sp) }
                 Spacer(Modifier.height(12.dp))
-                Box(Modifier.fillMaxWidth().height(400.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xFF263640)).border(1.dp, Mint.copy(alpha = .45f), RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxWidth().height(460.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xFF263640)).border(1.dp, Mint.copy(alpha = .45f), RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
                     val current = bitmap
                     if (current == null) {
                         Text("ابتدا عکس روبه‌رو و واضح بیمار را انتخاب کنید", color = Color.White, modifier = Modifier.padding(24.dp))
                     } else {
-                        SmilePreview(current, toothWidth, toothHeight, verticalPosition, midline, brightness, showGuides, mouthPoints, adjustedUpperOuter, adjustedLowerOuter, adjustedUpperInner, adjustedLowerInner, eyeLinePoints, facialMidlinePoint, vitaShade, toothWidthFactors, toothHeightFactors, toothRotations, toothXOffsets, toothYOffsets, toothShapes, zoom, panX, panY, selectedTooth, !showOriginal, onDragStart = { saveCheckpoint() }, onLipDrag = { guide, dx, dy ->
+                        SmilePreview(current, toothWidth, toothHeight, verticalPosition, midline, brightness, showGuides, mouthPoints, adjustedUpperOuter, adjustedLowerOuter, adjustedUpperInner, adjustedLowerInner, eyeLinePoints, facialMidlinePoint, vitaShade, toothWidthFactors, toothHeightFactors, toothRotations, toothXOffsets, toothYOffsets, toothShapes, zoom, panX, panY, selectedTooth, !showOriginal, editMode, onDragStart = { saveCheckpoint() }, onLipDrag = { guide, dx, dy ->
                     if (guide == 1) {
                         upperLipInnerPoints = upperLipInnerPoints.map { PointF(it.x + dx, it.y + dy) }
                         upperLipOuterPoints = upperLipOuterPoints.map { PointF(it.x + dx, it.y + dy) }
@@ -348,6 +350,22 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
                     toothXOffsets[selectedTooth] = (toothXOffsets[selectedTooth] + dx / oneToothPx).coerceIn(-.5f, .5f)
                     toothYOffsets[selectedTooth] = (toothYOffsets[selectedTooth] + dy / oneToothHeightPx).coerceIn(-.5f, .5f)
                 })
+                    }
+                }
+                    Row(
+                        Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0xDD10232C)).padding(horizontal = 6.dp, vertical = 5.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        listOf("دندان", "لب بالا", "لب پایین").forEach { mode ->
+                            FilterChip(
+                                selected = editMode == mode,
+                                onClick = { editMode = mode },
+                                label = { Text(mode, fontSize = 11.sp) },
+                                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Mint, selectedLabelColor = Navy, labelColor = Color.White)
+                            )
+                        }
+                        Text("روی عکس بکشید", color = Color.White, fontSize = 10.sp)
                     }
                 }
                                 Button(
@@ -497,51 +515,56 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
                     Text(if (showOriginal) "نمایش طرح لبخند" else "مقایسه با عکس اصلی", color = Mint)
                 }
                 Text(if (showOriginal) "نمایش عکس اصلی بدون لایه طراحی" else "پیش‌نمایش طراحی فعال است", color = Color.LightGray, fontSize = 11.sp)
-                Text("تنظیمات طراحی", color = Mint, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                Text("قوس دندانی برای انتخاب مستقیم هر دندان", color = Mint, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                Text("دندان مورد نظر را انتخاب کنید؛ تغییرات فقط روی همان دندان اعمال می‌شود.", color = Color.LightGray, fontSize = 12.sp)
-                Text("برای جابه‌جایی مستقیم، انگشت را روی خود دندان انتخاب‌شده نگه دارید و بکشید. برای تغییر اندازه و چرخش از لغزنده‌ها استفاده کنید.", color = Mint, fontSize = 11.sp)
-                ToothArchSelector(selected = selectedTooth, onSelect = { selectedTooth = it })
-                SliderRow("عرض دندان ${listOf("14", "13", "12", "11", "21", "22", "23", "24")[selectedTooth]}", toothWidthFactors[selectedTooth], { toothWidthFactors[selectedTooth] = it }, .65f..1.35f, onStart = { saveCheckpoint() })
-                SliderRow("طول دندان ${listOf("14", "13", "12", "11", "21", "22", "23", "24")[selectedTooth]}", toothHeightFactors[selectedTooth], { toothHeightFactors[selectedTooth] = it }, .65f..1.35f, onStart = { saveCheckpoint() })
-                SliderRow("چرخش دندان (درجه)", (toothRotations[selectedTooth] + 15f) / 30f, { toothRotations[selectedTooth] = it * 30f - 15f }, 0f..1f, onStart = { saveCheckpoint() })
-                SliderRow("جابجایی افقی دندان", toothXOffsets[selectedTooth] + .5f, { toothXOffsets[selectedTooth] = it - .5f }, 0f..1f, onStart = { saveCheckpoint() })
-                SliderRow("جابجایی عمودی دندان", toothYOffsets[selectedTooth] + .5f, { toothYOffsets[selectedTooth] = it - .5f }, 0f..1f, onStart = { saveCheckpoint() })
-                Text("فرم آناتومیک دندان انتخاب‌شده", color = Color.White, fontSize = 13.sp)
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("طبیعی", "مربعی", "بیضی", "مخروطی").forEachIndexed { index, label ->
-                        FilterChip(selected = toothShapes[selectedTooth] == index, onClick = { saveCheckpoint(); toothShapes[selectedTooth] = index }, label = { Text(label) }, colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Mint, selectedLabelColor = Navy, labelColor = Color.White))
-                    }
+                OutlinedButton(onClick = { showAdvancedPanel = !showAdvancedPanel }, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (showAdvancedPanel) "بستن تنظیمات تکمیلی" else "تنظیمات تکمیلی", color = Mint)
                 }
-                OutlinedButton(onClick = { saveCheckpoint(); toothWidthFactors.indices.forEach { toothWidthFactors[it] = 1f; toothHeightFactors[it] = 1f; toothRotations[it] = 0f; toothXOffsets[it] = 0f; toothYOffsets[it] = 0f; toothShapes[it] = 0 } }, modifier = Modifier.fillMaxWidth()) { Text("بازنشانی فرم دندان‌ها", color = Mint) }
-                SliderRow("عرض قوس لبخند", toothWidth, { toothWidth = it }, .35f..1f, onStart = { saveCheckpoint() })
-                SliderRow("ارتفاع دندان‌ها", toothHeight, { toothHeight = it }, .25f..0.9f, onStart = { saveCheckpoint() })
-                SliderRow("تنظیم عمودی نسبت به خط لب", verticalPosition, { verticalPosition = it }, .50f..0.92f, onStart = { saveCheckpoint() })
-                SliderRow("اصلاح خط وسط دندان‌ها", midline, { midline = it }, .35f..0.65f, onStart = { saveCheckpoint() })
-                Text("اصلاح دستی خطوط لب", color = Mint, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                Text("اگر تشخیص خودکار دقیق نیست، هر مرز لب را جداگانه با این کنترل‌ها تنظیم کنید.", color = Color.LightGray, fontSize = 11.sp)
-                SliderRow("جابجایی مرز داخلی لب بالا", (upperLipOffset + .08f) / .16f, { upperLipOffset = it * .16f - .08f }, 0f..1f, onStart = { saveCheckpoint() })
-                SliderRow("جابجایی مرز داخلی لب پایین", (lowerLipOffset + .08f) / .16f, { lowerLipOffset = it * .16f - .08f }, 0f..1f, onStart = { saveCheckpoint() })
-                OutlinedButton(onClick = { saveCheckpoint(); upperLipOffset = 0f; lowerLipOffset = 0f }, modifier = Modifier.fillMaxWidth()) { Text("بازنشانی اصلاح خطوط لب", color = Mint) }
-                Text("انتخاب رنگ دندان (VITA)", color = Color.White, fontSize = 13.sp)
-                Box {
-                    OutlinedButton(onClick = { shadeMenu = true }) { Text("رنگ انتخابی: $vitaShade", color = Mint) }
-                    DropdownMenu(expanded = shadeMenu, onDismissRequest = { shadeMenu = false }) {
-                        listOf("A1", "A2", "A3", "A3.5", "A4", "B1", "B2", "B3", "B4", "C1", "C2", "C3", "C4", "D2", "D3", "D4").forEach { option ->
-                            DropdownMenuItem(text = { Text(option) }, onClick = { vitaShade = option; shadeMenu = false })
+                if (showAdvancedPanel) {
+                    Text("تنظیمات طراحی", color = Mint, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    Text("قوس دندانی برای انتخاب مستقیم هر دندان", color = Mint, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                    Text("دندان مورد نظر را انتخاب کنید؛ تغییرات فقط روی همان دندان اعمال می‌شود.", color = Color.LightGray, fontSize = 12.sp)
+                    Text("برای جابه‌جایی مستقیم، انگشت را روی خود دندان انتخاب‌شده نگه دارید و بکشید. برای تغییر اندازه و چرخش از لغزنده‌ها استفاده کنید.", color = Mint, fontSize = 11.sp)
+                    ToothArchSelector(selected = selectedTooth, onSelect = { selectedTooth = it })
+                    SliderRow("عرض دندان ${listOf("14", "13", "12", "11", "21", "22", "23", "24")[selectedTooth]}", toothWidthFactors[selectedTooth], { toothWidthFactors[selectedTooth] = it }, .65f..1.35f, onStart = { saveCheckpoint() })
+                    SliderRow("طول دندان ${listOf("14", "13", "12", "11", "21", "22", "23", "24")[selectedTooth]}", toothHeightFactors[selectedTooth], { toothHeightFactors[selectedTooth] = it }, .65f..1.35f, onStart = { saveCheckpoint() })
+                    SliderRow("چرخش دندان (درجه)", (toothRotations[selectedTooth] + 15f) / 30f, { toothRotations[selectedTooth] = it * 30f - 15f }, 0f..1f, onStart = { saveCheckpoint() })
+                    SliderRow("جابجایی افقی دندان", toothXOffsets[selectedTooth] + .5f, { toothXOffsets[selectedTooth] = it - .5f }, 0f..1f, onStart = { saveCheckpoint() })
+                    SliderRow("جابجایی عمودی دندان", toothYOffsets[selectedTooth] + .5f, { toothYOffsets[selectedTooth] = it - .5f }, 0f..1f, onStart = { saveCheckpoint() })
+                    Text("فرم آناتومیک دندان انتخاب‌شده", color = Color.White, fontSize = 13.sp)
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("طبیعی", "مربعی", "بیضی", "مخروطی").forEachIndexed { index, label ->
+                            FilterChip(selected = toothShapes[selectedTooth] == index, onClick = { saveCheckpoint(); toothShapes[selectedTooth] = index }, label = { Text(label) }, colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Mint, selectedLabelColor = Navy, labelColor = Color.White))
                         }
                     }
+                    OutlinedButton(onClick = { saveCheckpoint(); toothWidthFactors.indices.forEach { toothWidthFactors[it] = 1f; toothHeightFactors[it] = 1f; toothRotations[it] = 0f; toothXOffsets[it] = 0f; toothYOffsets[it] = 0f; toothShapes[it] = 0 } }, modifier = Modifier.fillMaxWidth()) { Text("بازنشانی فرم دندان‌ها", color = Mint) }
+                    SliderRow("عرض قوس لبخند", toothWidth, { toothWidth = it }, .35f..1f, onStart = { saveCheckpoint() })
+                    SliderRow("ارتفاع دندان‌ها", toothHeight, { toothHeight = it }, .25f..0.9f, onStart = { saveCheckpoint() })
+                    SliderRow("تنظیم عمودی نسبت به خط لب", verticalPosition, { verticalPosition = it }, .50f..0.92f, onStart = { saveCheckpoint() })
+                    SliderRow("اصلاح خط وسط دندان‌ها", midline, { midline = it }, .35f..0.65f, onStart = { saveCheckpoint() })
+                    Text("اصلاح دستی خطوط لب", color = Mint, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Text("اگر تشخیص خودکار دقیق نیست، هر مرز لب را جداگانه با این کنترل‌ها تنظیم کنید.", color = Color.LightGray, fontSize = 11.sp)
+                    SliderRow("جابجایی مرز داخلی لب بالا", (upperLipOffset + .08f) / .16f, { upperLipOffset = it * .16f - .08f }, 0f..1f, onStart = { saveCheckpoint() })
+                    SliderRow("جابجایی مرز داخلی لب پایین", (lowerLipOffset + .08f) / .16f, { lowerLipOffset = it * .16f - .08f }, 0f..1f, onStart = { saveCheckpoint() })
+                    OutlinedButton(onClick = { saveCheckpoint(); upperLipOffset = 0f; lowerLipOffset = 0f }, modifier = Modifier.fillMaxWidth()) { Text("بازنشانی اصلاح خطوط لب", color = Mint) }
+                    Text("انتخاب رنگ دندان (VITA)", color = Color.White, fontSize = 13.sp)
+                    Box {
+                        OutlinedButton(onClick = { shadeMenu = true }) { Text("رنگ انتخابی: $vitaShade", color = Mint) }
+                        DropdownMenu(expanded = shadeMenu, onDismissRequest = { shadeMenu = false }) {
+                            listOf("A1", "A2", "A3", "A3.5", "A4", "B1", "B2", "B3", "B4", "C1", "C2", "C3", "C4", "D2", "D3", "D4").forEach { option ->
+                                DropdownMenuItem(text = { Text(option) }, onClick = { vitaShade = option; shadeMenu = false })
+                            }
+                        }
+                    }
+                    SliderRow("روشنایی رنگ دندان", brightness, { brightness = it }, .65f..1f, onStart = { saveCheckpoint() })
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = showGuides, onCheckedChange = { showGuides = it }, colors = CheckboxDefaults.colors(checkedColor = Mint))
+                        Text("نمایش خط وسط و خطوط راهنما", color = Color.White)
+                    }
+                    OutlinedButton(onClick = { saveCheckpoint(); toothWidth = .72f; toothHeight = .58f; verticalPosition = .72f; midline = .50f; brightness = .92f; showGuides = true }, modifier = Modifier.fillMaxWidth()) {
+                        Text("بازنشانی تنظیمات", color = Mint)
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Text("توجه: این نسخه ابزار شبیه‌سازی دستی و آموزشی به‌همراه استخراج خطوط لب با تشخیص چهره است؛ تشخیص مستقل تک‌تک دندان‌ها و طراحی هوشمند هنوز فعال نیست. نتیجه را پیش از هر تصمیم درمانی با معاینه و رکوردهای استاندارد تطبیق دهید.", color = Color(0xFFFFD18A), fontSize = 12.sp, lineHeight = 18.sp)
                 }
-                SliderRow("روشنایی رنگ دندان", brightness, { brightness = it }, .65f..1f, onStart = { saveCheckpoint() })
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = showGuides, onCheckedChange = { showGuides = it }, colors = CheckboxDefaults.colors(checkedColor = Mint))
-                    Text("نمایش خط وسط و خطوط راهنما", color = Color.White)
-                }
-                OutlinedButton(onClick = { saveCheckpoint(); toothWidth = .72f; toothHeight = .58f; verticalPosition = .72f; midline = .50f; brightness = .92f; showGuides = true }, modifier = Modifier.fillMaxWidth()) {
-                    Text("بازنشانی تنظیمات", color = Mint)
-                }
-                Spacer(Modifier.height(12.dp))
-                Text("توجه: این نسخه ابزار شبیه‌سازی دستی و آموزشی به‌همراه استخراج خطوط لب با تشخیص چهره است؛ تشخیص مستقل تک‌تک دندان‌ها و طراحی هوشمند هنوز فعال نیست. نتیجه را پیش از هر تصمیم درمانی با معاینه و رکوردهای استاندارد تطبیق دهید.", color = Color(0xFFFFD18A), fontSize = 12.sp, lineHeight = 18.sp)
             }
         }
     }
@@ -718,7 +741,7 @@ private fun SliderRow(label: String, value: Float, onValue: (Float) -> Unit, ran
 }
 
 @Composable
-private fun SmilePreview(bitmap: Bitmap, width: Float, height: Float, vertical: Float, midline: Float, brightness: Float, guides: Boolean, mouthPoints: List<PointF>, upperLipOuter: List<PointF>, lowerLipOuter: List<PointF>, upperLipInner: List<PointF>, lowerLipInner: List<PointF>, eyeLinePoints: List<PointF>, facialMidlinePoint: PointF?, vitaShade: String, widthFactors: List<Float>, heightFactors: List<Float>, rotations: List<Float>, xOffsets: List<Float>, yOffsets: List<Float>, shapes: List<Int>, zoom: Float, panX: Float, panY: Float, selectedTooth: Int, showDesign: Boolean, onDragStart: () -> Unit, onToothDrag: (Float, Float) -> Unit, onLipDrag: (Int, Float, Float) -> Unit) {
+private fun SmilePreview(bitmap: Bitmap, width: Float, height: Float, vertical: Float, midline: Float, brightness: Float, guides: Boolean, mouthPoints: List<PointF>, upperLipOuter: List<PointF>, lowerLipOuter: List<PointF>, upperLipInner: List<PointF>, lowerLipInner: List<PointF>, eyeLinePoints: List<PointF>, facialMidlinePoint: PointF?, vitaShade: String, widthFactors: List<Float>, heightFactors: List<Float>, rotations: List<Float>, xOffsets: List<Float>, yOffsets: List<Float>, shapes: List<Int>, zoom: Float, panX: Float, panY: Float, selectedTooth: Int, showDesign: Boolean, editMode: String, onDragStart: () -> Unit, onToothDrag: (Float, Float) -> Unit, onLipDrag: (Int, Float, Float) -> Unit) {
     val latestMouthPoints by rememberUpdatedState(mouthPoints)
     val latestUpperLipOuter by rememberUpdatedState(upperLipOuter)
     val latestLowerLipOuter by rememberUpdatedState(lowerLipOuter)
@@ -729,7 +752,7 @@ private fun SmilePreview(bitmap: Bitmap, width: Float, height: Float, vertical: 
     val latestRotations by rememberUpdatedState(rotations.toList())
     val latestXOffsets by rememberUpdatedState(xOffsets.toList())
     val latestYOffsets by rememberUpdatedState(yOffsets.toList())
-    Canvas(Modifier.fillMaxWidth().fillMaxHeight().pointerInput(selectedTooth, bitmap, zoom, panX, panY, width, height, vertical, midline) {
+    Canvas(Modifier.fillMaxWidth().fillMaxHeight().pointerInput(selectedTooth, bitmap, zoom, panX, panY, width, height, vertical, midline, editMode) {
         var draggingSelectedTooth = false
         var draggingLipGuide = 0
         detectDragGestures(onDragStart = { touch ->
@@ -745,15 +768,19 @@ private fun SmilePreview(bitmap: Bitmap, width: Float, height: Float, vertical: 
             } ?: Float.MAX_VALUE
             val upperDistance = min(distanceTo(latestUpperLipInner), distanceTo(latestUpperLipOuter))
             val lowerDistance = min(distanceTo(latestLowerLipInner), distanceTo(latestLowerLipOuter))
-            draggingLipGuide = when {
-                min(upperDistance, lowerDistance) < 44f && upperDistance <= lowerDistance -> 1
-                min(upperDistance, lowerDistance) < 44f -> 2
-                else -> 0
+            draggingLipGuide = when (editMode) {
+                "لب بالا" -> if (latestUpperLipInner.isNotEmpty() || latestUpperLipOuter.isNotEmpty()) 1 else 0
+                "لب پایین" -> if (latestLowerLipInner.isNotEmpty() || latestLowerLipOuter.isNotEmpty()) 2 else 0
+                else -> when {
+                    min(upperDistance, lowerDistance) < 44f && upperDistance <= lowerDistance -> 1
+                    min(upperDistance, lowerDistance) < 44f -> 2
+                    else -> 0
+                }
             }
             if (draggingLipGuide != 0) {
                 draggingSelectedTooth = false
                 onDragStart()
-            } else {
+            } else if (editMode == "دندان") {
                 val placements = SmileGeometry.layout(
                     bitmap.width, bitmap.height, latestUpperLipInner.toSmilePoints(), latestLowerLipInner.toSmilePoints(), latestMouthPoints.toSmilePoints(),
                     width, height, vertical, midline, latestWidthFactors, latestHeightFactors,
