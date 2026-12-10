@@ -98,7 +98,8 @@ private data class DesignSnapshot(
     val showGuides: Boolean, val selectedTooth: Int,
     val widthFactors: List<Float>, val heightFactors: List<Float>,
     val rotations: List<Float>, val xOffsets: List<Float>, val yOffsets: List<Float>,
-    val shapes: List<Int>
+    val shapes: List<Int>,
+    val upperLipOffset: Float, val lowerLipOffset: Float
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -131,6 +132,8 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
     var lowerLipOuterPoints by remember { mutableStateOf<List<PointF>>(emptyList()) }
     var upperLipInnerPoints by remember { mutableStateOf<List<PointF>>(emptyList()) }
     var lowerLipInnerPoints by remember { mutableStateOf<List<PointF>>(emptyList()) }
+    var upperLipOffset by remember { mutableFloatStateOf(0f) }
+    var lowerLipOffset by remember { mutableFloatStateOf(0f) }
     var eyeLinePoints by remember { mutableStateOf<List<PointF>>(emptyList()) }
     var facialMidlinePoint by remember { mutableStateOf<PointF?>(null) }
     var analysisStatus by remember { mutableStateOf("تحلیل چهره هنوز انجام نشده است") }
@@ -146,7 +149,8 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
     fun takeSnapshot() = DesignSnapshot(
         toothWidth, toothHeight, verticalPosition, midline, brightness, vitaShade,
         showGuides, selectedTooth, toothWidthFactors.toList(), toothHeightFactors.toList(),
-        toothRotations.toList(), toothXOffsets.toList(), toothYOffsets.toList(), toothShapes.toList()
+        toothRotations.toList(), toothXOffsets.toList(), toothYOffsets.toList(), toothShapes.toList(),
+        upperLipOffset, lowerLipOffset
     )
     fun restoreSnapshot(s: DesignSnapshot) {
         toothWidth = s.toothWidth; toothHeight = s.toothHeight
@@ -159,6 +163,7 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
         s.xOffsets.forEachIndexed { i, v -> toothXOffsets[i] = v }
         s.yOffsets.forEachIndexed { i, v -> toothYOffsets[i] = v }
         s.shapes.forEachIndexed { i, v -> toothShapes[i] = v }
+        upperLipOffset = s.upperLipOffset; lowerLipOffset = s.lowerLipOffset
     }
     fun saveCheckpoint() {
         undoStack.add(takeSnapshot())
@@ -177,6 +182,10 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
             restoreSnapshot(redoStack.removeAt(redoStack.lastIndex))
         }
     }
+    val adjustedUpperInner = upperLipInnerPoints.map { PointF(it.x, it.y + (bitmap?.height ?: 0) * upperLipOffset) }
+    val adjustedLowerInner = lowerLipInnerPoints.map { PointF(it.x, it.y + (bitmap?.height ?: 0) * lowerLipOffset) }
+    val adjustedUpperOuter = upperLipOuterPoints.map { PointF(it.x, it.y + (bitmap?.height ?: 0) * upperLipOffset) }
+    val adjustedLowerOuter = lowerLipOuterPoints.map { PointF(it.x, it.y + (bitmap?.height ?: 0) * lowerLipOffset) }
     val scope = rememberCoroutineScope()
     var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
     val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
@@ -305,8 +314,9 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
                 } else 0f
                 if (ipd != null && ipd in 35f..85f && eyePixels > 1f && bitmap != null && mouthPoints.size >= 6) {
                     val mouthWidthPx = mouthPoints.maxOf { it.x } - mouthPoints.minOf { it.x }
-                    val centralWidthPx = mouthWidthPx * .94f / 8.4f * 1.14f * toothWidthFactors[3]
-                    val centralHeightPx = bitmap!!.height * toothHeight * .19f * toothHeightFactors[3]
+                    val calibratedLayout = SmileGeometry.layout(bitmap!!.width, bitmap!!.height, adjustedUpperInner, adjustedLowerInner, mouthPoints, toothWidth, toothHeight, verticalPosition, midline, toothWidthFactors, toothHeightFactors, toothRotations, toothXOffsets, toothYOffsets)
+                    val centralWidthPx = calibratedLayout.getOrNull(3)?.width ?: (mouthWidthPx * .94f / 8f * 1.14f)
+                    val centralHeightPx = calibratedLayout.getOrNull(3)?.height ?: (bitmap!!.height * .08f)
                     val estimatedWidthMm = centralWidthPx * ipd / eyePixels
                     val estimatedHeightMm = centralHeightPx * ipd / eyePixels
                     Text("تخمین ابعادی سانترال: عرض ${"%.1f".format(Locale.US, estimatedWidthMm)} mm · ارتفاع ${"%.1f".format(Locale.US, estimatedHeightMm)} mm", color = Mint, fontSize = 12.sp)
@@ -323,7 +333,7 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
                     if (current == null) {
                         Text("ابتدا عکس روبه‌رو و واضح بیمار را انتخاب کنید", color = Color.White, modifier = Modifier.padding(24.dp))
                     } else {
-                        SmilePreview(current, toothWidth, toothHeight, verticalPosition, midline, brightness, showGuides, mouthPoints, upperLipOuterPoints, lowerLipOuterPoints, upperLipInnerPoints, lowerLipInnerPoints, eyeLinePoints, facialMidlinePoint, vitaShade, toothWidthFactors, toothHeightFactors, toothRotations, toothXOffsets, toothYOffsets, toothShapes, zoom, panX, panY, selectedTooth, !showOriginal, onDragStart = { saveCheckpoint() }, onToothDrag = { dx, dy ->
+                        SmilePreview(current, toothWidth, toothHeight, verticalPosition, midline, brightness, showGuides, mouthPoints, adjustedUpperOuter, adjustedLowerOuter, adjustedUpperInner, adjustedLowerInner, eyeLinePoints, facialMidlinePoint, vitaShade, toothWidthFactors, toothHeightFactors, toothRotations, toothXOffsets, toothYOffsets, toothShapes, zoom, panX, panY, selectedTooth, !showOriginal, onDragStart = { saveCheckpoint() }, onToothDrag = { dx, dy ->
                     val oneToothPx = ((mouthPoints.maxOfOrNull { it.x } ?: current.width * .6f) - (mouthPoints.minOfOrNull { it.x } ?: current.width * .4f)).coerceAtLeast(1f) / 8f
                     val activeLayout = SmileGeometry.layout(current.width, current.height, upperLipInnerPoints, lowerLipInnerPoints, mouthPoints, toothWidth, toothHeight, verticalPosition, midline, toothWidthFactors, toothHeightFactors, toothRotations, toothXOffsets, toothYOffsets)
                     val oneToothHeightPx = activeLayout.getOrNull(selectedTooth)?.height?.coerceAtLeast(1f) ?: (current.height * .08f)
@@ -337,7 +347,7 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
                         val source = bitmap
                         if (source != null) {
                             try {
-                                val output = renderDesign(source, toothWidth, toothHeight, verticalPosition, midline, brightness, vitaShade, mouthPoints, upperLipInnerPoints, lowerLipInnerPoints, toothWidthFactors, toothHeightFactors, toothRotations, toothXOffsets, toothYOffsets, toothShapes, zoom, panX, panY)
+                                val output = renderDesign(source, toothWidth, toothHeight, verticalPosition, midline, brightness, vitaShade, mouthPoints, adjustedUpperInner, adjustedLowerInner, toothWidthFactors, toothHeightFactors, toothRotations, toothXOffsets, toothYOffsets, toothShapes, zoom, panX, panY)
                                 val values = ContentValues().apply {
                                     put(MediaStore.Images.Media.DISPLAY_NAME, "SmileDesign_${System.currentTimeMillis()}.png")
                                     put(MediaStore.Images.Media.MIME_TYPE, "image/png")
@@ -376,6 +386,7 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
                             put("xOffsets", org.json.JSONArray(toothXOffsets.toList()))
                             put("yOffsets", org.json.JSONArray(toothYOffsets.toList()))
                             put("toothShapes", org.json.JSONArray(toothShapes.toList()))
+                            put("upperLipOffset", upperLipOffset); put("lowerLipOffset", lowerLipOffset)
                         }
                         val saved = CaseVault.save(context, patientName, source, design, settings)
                         savedCases = CaseVault.list(context)
@@ -448,6 +459,8 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
                                     restoredSettings.optJSONArray("toothShapes")?.let { shapes ->
                                         for (i in 0 until minOf(shapes.length(), toothShapes.size)) toothShapes[i] = shapes.optInt(i, 0).coerceIn(0, 3)
                                     }
+                                    upperLipOffset = restoredSettings.optDouble("upperLipOffset", 0.0).toFloat().coerceIn(-.08f, .08f)
+                                    lowerLipOffset = restoredSettings.optDouble("lowerLipOffset", 0.0).toFloat().coerceIn(-.08f, .08f)
                                     mouthPoints = emptyList()
                                     eyeLinePoints = emptyList()
                                     facialMidlinePoint = null
@@ -497,6 +510,11 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
                 SliderRow("ارتفاع دندان‌ها", toothHeight, { toothHeight = it }, .25f..0.9f, onStart = { saveCheckpoint() })
                 SliderRow("تنظیم عمودی نسبت به خط لب", verticalPosition, { verticalPosition = it }, .50f..0.92f, onStart = { saveCheckpoint() })
                 SliderRow("اصلاح خط وسط دندان‌ها", midline, { midline = it }, .35f..0.65f, onStart = { saveCheckpoint() })
+                Text("اصلاح دستی خطوط لب", color = Mint, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                Text("اگر تشخیص خودکار دقیق نیست، هر مرز لب را جداگانه با این کنترل‌ها تنظیم کنید.", color = Color.LightGray, fontSize = 11.sp)
+                SliderRow("جابجایی مرز داخلی لب بالا", (upperLipOffset + .08f) / .16f, { upperLipOffset = it * .16f - .08f }, 0f..1f, onStart = { saveCheckpoint() })
+                SliderRow("جابجایی مرز داخلی لب پایین", (lowerLipOffset + .08f) / .16f, { lowerLipOffset = it * .16f - .08f }, 0f..1f, onStart = { saveCheckpoint() })
+                OutlinedButton(onClick = { saveCheckpoint(); upperLipOffset = 0f; lowerLipOffset = 0f }, modifier = Modifier.fillMaxWidth()) { Text("بازنشانی اصلاح خطوط لب", color = Mint) }
                 Text("انتخاب رنگ دندان (VITA)", color = Color.White, fontSize = 13.sp)
                 Box {
                     OutlinedButton(onClick = { shadeMenu = true }) { Text("رنگ انتخابی: $vitaShade", color = Mint) }
