@@ -497,7 +497,7 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
                 Box {
                     OutlinedButton(onClick = { shadeMenu = true }) { Text("رنگ انتخابی: $vitaShade", color = Mint) }
                     DropdownMenu(expanded = shadeMenu, onDismissRequest = { shadeMenu = false }) {
-                        listOf("A1", "A2", "A3", "A3.5", "A4", "B1", "B2", "C1").forEach { option ->
+                        listOf("A1", "A2", "A3", "A3.5", "A4", "B1", "B2", "B3", "B4", "C1", "C2", "C3", "C4", "D2", "D3", "D4").forEach { option ->
                             DropdownMenuItem(text = { Text(option) }, onClick = { vitaShade = option; shadeMenu = false })
                         }
                     }
@@ -542,7 +542,15 @@ private fun renderDesign(source: Bitmap, width: Float, height: Float, vertical: 
         "A4" -> android.graphics.Color.rgb(212,193,157)
         "B1" -> android.graphics.Color.rgb(255,251,239)
         "B2" -> android.graphics.Color.rgb(243,234,208)
+        "B3" -> android.graphics.Color.rgb(230,216,185)
+        "B4" -> android.graphics.Color.rgb(216,195,160)
         "C1" -> android.graphics.Color.rgb(226,215,194)
+        "C2" -> android.graphics.Color.rgb(214,200,177)
+        "C3" -> android.graphics.Color.rgb(196,180,155)
+        "C4" -> android.graphics.Color.rgb(177,159,132)
+        "D2" -> android.graphics.Color.rgb(224,211,185)
+        "D3" -> android.graphics.Color.rgb(207,191,164)
+        "D4" -> android.graphics.Color.rgb(190,171,143)
         else -> android.graphics.Color.rgb(244,235,213)
     }
     val factor = brightness.coerceIn(.65f, 1f)
@@ -680,7 +688,15 @@ private fun SmilePreview(bitmap: Bitmap, width: Float, height: Float, vertical: 
                 "A4" -> Color(0xFFD4C19D)
                 "B1" -> Color(0xFFFFFBEF)
                 "B2" -> Color(0xFFF3EAD0)
+                "B3" -> Color(0xFFE6D8B9)
+                "B4" -> Color(0xFFD8C3A0)
                 "C1" -> Color(0xFFE2D7C2)
+                "C2" -> Color(0xFFD6C8B1)
+                "C3" -> Color(0xFFC4B49B)
+                "C4" -> Color(0xFFB19F84)
+                "D2" -> Color(0xFFE0D3B9)
+                "D3" -> Color(0xFFCFBFA4)
+                "D4" -> Color(0xFFBEAB8F)
                 else -> Color(0xFFF4EBD5)
             }
             val toothColor = Color((baseShade.red * brightness).coerceIn(0f, 1f), (baseShade.green * brightness).coerceIn(0f, 1f), (baseShade.blue * brightness).coerceIn(0f, 1f), .96f)
