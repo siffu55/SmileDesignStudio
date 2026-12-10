@@ -12,8 +12,8 @@ android {
         applicationId = "com.smiledesign.studio"
         minSdk = 23
         targetSdk = 35
-        versionCode = 6
-        versionName = "2.5"
+        versionCode = 7
+        versionName = "2.6"
     }
 
     buildFeatures { compose = true }
@@ -32,4 +32,5 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("com.google.mlkit:face-detection:16.1.7")
     debugImplementation("androidx.compose.ui:ui-tooling")
+    testImplementation("junit:junit:4.13.2")
 }
