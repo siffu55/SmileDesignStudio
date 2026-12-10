@@ -37,6 +37,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -126,6 +127,10 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
     var caseNotes by remember { mutableStateOf("") }
     var interpupillaryMmText by remember { mutableStateOf("") }
     var mouthPoints by remember { mutableStateOf<List<PointF>>(emptyList()) }
+    var upperLipOuterPoints by remember { mutableStateOf<List<PointF>>(emptyList()) }
+    var lowerLipOuterPoints by remember { mutableStateOf<List<PointF>>(emptyList()) }
+    var upperLipInnerPoints by remember { mutableStateOf<List<PointF>>(emptyList()) }
+    var lowerLipInnerPoints by remember { mutableStateOf<List<PointF>>(emptyList()) }
     var eyeLinePoints by remember { mutableStateOf<List<PointF>>(emptyList()) }
     var facialMidlinePoint by remember { mutableStateOf<PointF?>(null) }
     var analysisStatus by remember { mutableStateOf("تحلیل چهره هنوز انجام نشده است") }
@@ -181,7 +186,7 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
             scope.launch {
                 try {
                     bitmap = loadImage(uri); imageError = null
-                    mouthPoints = emptyList(); eyeLinePoints = emptyList(); facialMidlinePoint = null
+                    mouthPoints = emptyList(); upperLipOuterPoints = emptyList(); lowerLipOuterPoints = emptyList(); upperLipInnerPoints = emptyList(); lowerLipInnerPoints = emptyList(); eyeLinePoints = emptyList(); facialMidlinePoint = null
                     analysisStatus = "عکس جدید بارگذاری شد؛ تحلیل چهره را دوباره اجرا کنید."
                 }
                 catch (e: Exception) { imageError = "خواندن عکس دوربین ناموفق بود: " + (e.localizedMessage ?: "خطای فایل") }
@@ -250,9 +255,12 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
                                 facialMidlinePoint = null
                                 analysisStatus = "چهره پیدا نشد؛ عکس روبه‌رو و روشن انتخاب کنید."
                             } else {
-                                val upper = face.getContour(FaceContour.UPPER_LIP_TOP)?.points.orEmpty()
-                                val lower = face.getContour(FaceContour.LOWER_LIP_BOTTOM)?.points.orEmpty()
-                                mouthPoints = upper + lower
+                                upperLipOuterPoints = face.getContour(FaceContour.UPPER_LIP_TOP)?.points.orEmpty()
+                                lowerLipOuterPoints = face.getContour(FaceContour.LOWER_LIP_BOTTOM)?.points.orEmpty()
+                                upperLipInnerPoints = face.getContour(FaceContour.UPPER_LIP_BOTTOM)?.points.orEmpty()
+                                lowerLipInnerPoints = face.getContour(FaceContour.LOWER_LIP_TOP)?.points.orEmpty()
+                                val inner = upperLipInnerPoints + lowerLipInnerPoints
+                                mouthPoints = if (inner.size >= 6) inner else upperLipOuterPoints + lowerLipOuterPoints
                                 fun contourCenter(type: Int): PointF? {
                                     val points = face.getContour(type)?.points.orEmpty()
                                     if (points.isEmpty()) return null
@@ -315,7 +323,7 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
                     if (current == null) {
                         Text("ابتدا عکس روبه‌رو و واضح بیمار را انتخاب کنید", color = Color.White, modifier = Modifier.padding(24.dp))
                     } else {
-                        SmilePreview(current, toothWidth, toothHeight, verticalPosition, midline, brightness, showGuides, mouthPoints, eyeLinePoints, facialMidlinePoint, vitaShade, toothWidthFactors, toothHeightFactors, toothRotations, toothXOffsets, toothYOffsets, toothShapes, zoom, panX, panY, selectedTooth, !showOriginal, onDragStart = { saveCheckpoint() }, onToothDrag = { dx, dy ->
+                        SmilePreview(current, toothWidth, toothHeight, verticalPosition, midline, brightness, showGuides, mouthPoints, upperLipOuterPoints, lowerLipOuterPoints, upperLipInnerPoints, lowerLipInnerPoints, eyeLinePoints, facialMidlinePoint, vitaShade, toothWidthFactors, toothHeightFactors, toothRotations, toothXOffsets, toothYOffsets, toothShapes, zoom, panX, panY, selectedTooth, !showOriginal, onDragStart = { saveCheckpoint() }, onToothDrag = { dx, dy ->
                     val archPx = if (mouthPoints.size >= 6) (mouthPoints.maxOf { it.x } - mouthPoints.minOf { it.x }) * .94f else current.width * toothWidth * .62f
                     val oneToothPx = (archPx / 8.4f).coerceAtLeast(1f)
                     val oneToothHeightPx = (current.height * toothHeight * .19f).coerceAtLeast(1f)
@@ -472,11 +480,7 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
                 Text("اصلاح مستقل دندان‌ها", color = Mint, fontWeight = FontWeight.Bold, fontSize = 17.sp)
                 Text("دندان مورد نظر را انتخاب کنید؛ تغییرات فقط روی همان دندان اعمال می‌شود.", color = Color.LightGray, fontSize = 12.sp)
                 Text("برای جابه‌جایی مستقیم، انگشت را روی خود دندان انتخاب‌شده نگه دارید و بکشید. برای تغییر اندازه و چرخش از لغزنده‌ها استفاده کنید.", color = Mint, fontSize = 11.sp)
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    listOf("14", "13", "12", "11", "21", "22", "23", "24").forEachIndexed { index, label ->
-                        FilterChip(selected = selectedTooth == index, onClick = { selectedTooth = index }, label = { Text(label) }, colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Mint, selectedLabelColor = Navy, labelColor = Color.White))
-                    }
-                }
+                ToothArchSelector(selected = selectedTooth, onSelect = { selectedTooth = it })
                 SliderRow("عرض دندان ${listOf("14", "13", "12", "11", "21", "22", "23", "24")[selectedTooth]}", toothWidthFactors[selectedTooth], { toothWidthFactors[selectedTooth] = it }, .65f..1.35f, onStart = { saveCheckpoint() })
                 SliderRow("طول دندان ${listOf("14", "13", "12", "11", "21", "22", "23", "24")[selectedTooth]}", toothHeightFactors[selectedTooth], { toothHeightFactors[selectedTooth] = it }, .65f..1.35f, onStart = { saveCheckpoint() })
                 SliderRow("چرخش دندان (درجه)", (toothRotations[selectedTooth] + 15f) / 30f, { toothRotations[selectedTooth] = it * 30f - 15f }, 0f..1f, onStart = { saveCheckpoint() })
@@ -591,6 +595,45 @@ private fun renderDesign(source: Bitmap, width: Float, height: Float, vertical: 
 }
 
 @Composable
+private fun ToothArchSelector(selected: Int, onSelect: (Int) -> Unit) {
+    val labels = listOf("14", "13", "12", "11", "21", "22", "23", "24")
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+        labels.forEachIndexed { index, label ->
+            val isSelected = selected == index
+            val archDrop = (3.5f - kotlin.math.abs(index - 3.5f)) * 1.5f
+            Column(
+                Modifier.weight(1f).offset(y = archDrop.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (isSelected) Mint.copy(alpha = .20f) else Panel)
+                    .border(if (isSelected) 1.5.dp else 1.dp, if (isSelected) Mint else Color.White.copy(alpha = .10f), RoundedCornerShape(12.dp))
+                    .clickable { onSelect(index) }
+                    .padding(vertical = 7.dp, horizontal = 1.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Canvas(Modifier.size(width = 30.dp, height = 34.dp)) {
+                    val w = size.width; val h = size.height
+                    val path = Path().apply {
+                        moveTo(w * .18f, h * .12f)
+                        quadraticTo(w * .5f, h * .00f, w * .82f, h * .12f)
+                        quadraticTo(w * 1.02f, h * .32f, w * .82f, h * .72f)
+                        quadraticTo(w * .72f, h * .98f, w * .58f, h * .80f)
+                        quadraticTo(w * .5f, h * .70f, w * .42f, h * .80f)
+                        quadraticTo(w * .28f, h * .98f, w * .18f, h * .72f)
+                        quadraticTo(w * -.02f, h * .32f, w * .18f, h * .12f)
+                        close()
+                    }
+                    drawPath(path, if (isSelected) Color(0xFFFFFDF5) else Color(0xFFE6E9E8))
+                    drawPath(path, if (isSelected) Mint else Color(0xFF91A2A8), style = Stroke(width = 1.5f))
+                    drawLine(Color(0xFFD4D9D5), androidx.compose.ui.geometry.Offset(w * .5f, h * .18f), androidx.compose.ui.geometry.Offset(w * .5f, h * .67f), strokeWidth = 1f)
+                }
+                Text(label, color = if (isSelected) Mint else Color.White, fontSize = 11.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium)
+            }
+        }
+    }
+}
+
+@Composable
 private fun SliderRow(label: String, value: Float, onValue: (Float) -> Unit, range: ClosedFloatingPointRange<Float>, onStart: () -> Unit = {}) {
     var interactionStarted by remember(label) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
@@ -606,7 +649,7 @@ private fun SliderRow(label: String, value: Float, onValue: (Float) -> Unit, ran
 }
 
 @Composable
-private fun SmilePreview(bitmap: Bitmap, width: Float, height: Float, vertical: Float, midline: Float, brightness: Float, guides: Boolean, mouthPoints: List<PointF>, eyeLinePoints: List<PointF>, facialMidlinePoint: PointF?, vitaShade: String, widthFactors: List<Float>, heightFactors: List<Float>, rotations: List<Float>, xOffsets: List<Float>, yOffsets: List<Float>, shapes: List<Int>, zoom: Float, panX: Float, panY: Float, selectedTooth: Int, showDesign: Boolean, onDragStart: () -> Unit, onToothDrag: (Float, Float) -> Unit) {
+private fun SmilePreview(bitmap: Bitmap, width: Float, height: Float, vertical: Float, midline: Float, brightness: Float, guides: Boolean, mouthPoints: List<PointF>, upperLipOuter: List<PointF>, lowerLipOuter: List<PointF>, upperLipInner: List<PointF>, lowerLipInner: List<PointF>, eyeLinePoints: List<PointF>, facialMidlinePoint: PointF?, vitaShade: String, widthFactors: List<Float>, heightFactors: List<Float>, rotations: List<Float>, xOffsets: List<Float>, yOffsets: List<Float>, shapes: List<Int>, zoom: Float, panX: Float, panY: Float, selectedTooth: Int, showDesign: Boolean, onDragStart: () -> Unit, onToothDrag: (Float, Float) -> Unit) {
     Canvas(Modifier.fillMaxWidth().fillMaxHeight().pointerInput(selectedTooth, bitmap, zoom, panX, panY, width, height, vertical, midline, mouthPoints, xOffsets, yOffsets, widthFactors, heightFactors) {
         var draggingSelectedTooth = false
         detectDragGestures(onDragStart = { touch ->
@@ -657,10 +700,11 @@ private fun SmilePreview(bitmap: Bitmap, width: Float, height: Float, vertical: 
         val centerX = left + ((mouthLeft + mouthRight) / 2f) * scale
         val centerY = top + (mouthTop * .72f + mouthBottom * .28f) * scale
         val archWidth = if (detected) (mouthRight - mouthLeft) * scale * .94f else drawnW * width * .62f
-        val toothH = drawnH * height * .19f
+        val apertureHeight = (mouthBottom - mouthTop).coerceAtLeast(drawnH * .025f)
+        val toothH = if (detected) apertureHeight * (height / .55f).coerceIn(.55f, 1.45f) else drawnH * height * .19f
         val count = 8
         val toothW = archWidth / 8.4f
-        val base = centerY
+        val base = if (detected) top + apertureHeight * .035f * scale else centerY
         // Upper anterior teeth overlay: central incisors, lateral incisors and canines/premolars.
         for (i in 0 until count) {
             val relative = i - 3.5f
@@ -706,14 +750,21 @@ private fun SmilePreview(bitmap: Bitmap, width: Float, height: Float, vertical: 
                 drawLine(Color.White.copy(alpha = .42f), androidx.compose.ui.geometry.Offset(x + w * .27f, y + h * .22f), androidx.compose.ui.geometry.Offset(x + w * .35f, y + h * .68f), strokeWidth = w * .035f)
             }
         }
-        if (detected) {
-            val lipPath = Path()
-            mouthPoints.forEachIndexed { index, point ->
+        fun drawContour(points: List<PointF>, color: Color, stroke: Float) {
+            if (points.size < 3) return
+            val contourPath = Path()
+            points.forEachIndexed { index, point ->
                 val px = left + point.x * scale
                 val py = top + point.y * scale
-                if (index == 0) lipPath.moveTo(px, py) else lipPath.lineTo(px, py)
+                if (index == 0) contourPath.moveTo(px, py) else contourPath.lineTo(px, py)
             }
-            drawPath(lipPath, Mint.copy(alpha = .95f), style = Stroke(width = 2.2f))
+            drawPath(contourPath, color, style = Stroke(width = stroke))
+        }
+        if (detected) {
+            drawContour(upperLipOuter, Color(0xFFFF8A9B), 2.4f)
+            drawContour(lowerLipOuter, Color(0xFFFF8A9B), 2.4f)
+            drawContour(upperLipInner, Mint, 2.0f)
+            drawContour(lowerLipInner, Mint, 2.0f)
         }
         if (guides) {
             drawLine(Mint.copy(alpha = .9f), androidx.compose.ui.geometry.Offset(centerX, top), androidx.compose.ui.geometry.Offset(centerX, top + drawnH), strokeWidth = 1.5f)
