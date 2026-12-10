@@ -333,7 +333,15 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
                     if (current == null) {
                         Text("ابتدا عکس روبه‌رو و واضح بیمار را انتخاب کنید", color = Color.White, modifier = Modifier.padding(24.dp))
                     } else {
-                        SmilePreview(current, toothWidth, toothHeight, verticalPosition, midline, brightness, showGuides, mouthPoints, adjustedUpperOuter, adjustedLowerOuter, adjustedUpperInner, adjustedLowerInner, eyeLinePoints, facialMidlinePoint, vitaShade, toothWidthFactors, toothHeightFactors, toothRotations, toothXOffsets, toothYOffsets, toothShapes, zoom, panX, panY, selectedTooth, !showOriginal, onDragStart = { saveCheckpoint() }, onToothDrag = { dx, dy ->
+                        SmilePreview(current, toothWidth, toothHeight, verticalPosition, midline, brightness, showGuides, mouthPoints, adjustedUpperOuter, adjustedLowerOuter, adjustedUpperInner, adjustedLowerInner, eyeLinePoints, facialMidlinePoint, vitaShade, toothWidthFactors, toothHeightFactors, toothRotations, toothXOffsets, toothYOffsets, toothShapes, zoom, panX, panY, selectedTooth, !showOriginal, onDragStart = { saveCheckpoint() }, onLipDrag = { guide, dx, dy ->
+                    if (guide == 1) {
+                        upperLipInnerPoints = upperLipInnerPoints.map { PointF(it.x + dx, it.y + dy) }
+                        upperLipOuterPoints = upperLipOuterPoints.map { PointF(it.x + dx, it.y + dy) }
+                    } else {
+                        lowerLipInnerPoints = lowerLipInnerPoints.map { PointF(it.x + dx, it.y + dy) }
+                        lowerLipOuterPoints = lowerLipOuterPoints.map { PointF(it.x + dx, it.y + dy) }
+                    }
+                }, onToothDrag = { dx, dy ->
                     val oneToothPx = ((mouthPoints.maxOfOrNull { it.x } ?: current.width * .6f) - (mouthPoints.minOfOrNull { it.x } ?: current.width * .4f)).coerceAtLeast(1f) / 8f
                     val activeLayout = SmileGeometry.layout(current.width, current.height, adjustedUpperInner.toSmilePoints(), adjustedLowerInner.toSmilePoints(), mouthPoints.toSmilePoints(), toothWidth, toothHeight, verticalPosition, midline, toothWidthFactors, toothHeightFactors, toothRotations, toothXOffsets, toothYOffsets)
                     val oneToothHeightPx = activeLayout.getOrNull(selectedTooth)?.height?.coerceAtLeast(1f) ?: (current.height * .08f)
@@ -674,35 +682,58 @@ private fun SliderRow(label: String, value: Float, onValue: (Float) -> Unit, ran
 }
 
 @Composable
-private fun SmilePreview(bitmap: Bitmap, width: Float, height: Float, vertical: Float, midline: Float, brightness: Float, guides: Boolean, mouthPoints: List<PointF>, upperLipOuter: List<PointF>, lowerLipOuter: List<PointF>, upperLipInner: List<PointF>, lowerLipInner: List<PointF>, eyeLinePoints: List<PointF>, facialMidlinePoint: PointF?, vitaShade: String, widthFactors: List<Float>, heightFactors: List<Float>, rotations: List<Float>, xOffsets: List<Float>, yOffsets: List<Float>, shapes: List<Int>, zoom: Float, panX: Float, panY: Float, selectedTooth: Int, showDesign: Boolean, onDragStart: () -> Unit, onToothDrag: (Float, Float) -> Unit) {
-    Canvas(Modifier.fillMaxWidth().fillMaxHeight().pointerInput(selectedTooth, bitmap, zoom, panX, panY, width, height, vertical, midline, mouthPoints, upperLipInner, lowerLipInner, xOffsets, yOffsets, widthFactors, heightFactors, rotations) {
+private fun SmilePreview(bitmap: Bitmap, width: Float, height: Float, vertical: Float, midline: Float, brightness: Float, guides: Boolean, mouthPoints: List<PointF>, upperLipOuter: List<PointF>, lowerLipOuter: List<PointF>, upperLipInner: List<PointF>, lowerLipInner: List<PointF>, eyeLinePoints: List<PointF>, facialMidlinePoint: PointF?, vitaShade: String, widthFactors: List<Float>, heightFactors: List<Float>, rotations: List<Float>, xOffsets: List<Float>, yOffsets: List<Float>, shapes: List<Int>, zoom: Float, panX: Float, panY: Float, selectedTooth: Int, showDesign: Boolean, onDragStart: () -> Unit, onToothDrag: (Float, Float) -> Unit, onLipDrag: (Int, Float, Float) -> Unit) {
+    Canvas(Modifier.fillMaxWidth().fillMaxHeight().pointerInput(selectedTooth, bitmap, zoom, panX, panY, width, height, vertical, midline, mouthPoints, upperLipInner, lowerLipInner, upperLipOuter, lowerLipOuter, xOffsets, yOffsets, widthFactors, heightFactors, rotations) {
         var draggingSelectedTooth = false
+        var draggingLipGuide = 0
         detectDragGestures(onDragStart = { touch ->
             val imageScale = min(size.width / bitmap.width, size.height / bitmap.height) * zoom
             val imageW = bitmap.width * imageScale
             val imageH = bitmap.height * imageScale
             val imageLeft = (size.width - imageW) / 2f + panX
             val imageTop = (size.height - imageH) / 2f + panY
-            val placements = SmileGeometry.layout(
-                bitmap.width, bitmap.height, upperLipInner.toSmilePoints(), lowerLipInner.toSmilePoints(), mouthPoints.toSmilePoints(),
-                width, height, vertical, midline, widthFactors, heightFactors,
-                rotations, xOffsets, yOffsets
-            )
-            val selected = placements[selectedTooth]
-            val toothX = imageLeft + selected.x * imageScale
-            val toothY = imageTop + selected.y * imageScale
-            val toothW = selected.width * imageScale
-            val toothH = selected.height * imageScale
-            draggingSelectedTooth = touch.x in (toothX - toothW * .12f)..(toothX + toothW * 1.12f) &&
-                touch.y in (toothY - toothH * .12f)..(toothY + toothH * 1.08f)
-            if (draggingSelectedTooth) onDragStart()
+            fun distanceTo(points: List<PointF>): Float = points.minOfOrNull { point ->
+                val px = imageLeft + point.x * imageScale
+                val py = imageTop + point.y * imageScale
+                kotlin.math.hypot(touch.x - px, touch.y - py)
+            } ?: Float.MAX_VALUE
+            val upperDistance = min(distanceTo(upperLipInner), distanceTo(upperLipOuter))
+            val lowerDistance = min(distanceTo(lowerLipInner), distanceTo(lowerLipOuter))
+            draggingLipGuide = when {
+                min(upperDistance, lowerDistance) < 44f && upperDistance <= lowerDistance -> 1
+                min(upperDistance, lowerDistance) < 44f -> 2
+                else -> 0
+            }
+            if (draggingLipGuide != 0) {
+                draggingSelectedTooth = false
+                onDragStart()
+            } else {
+                val placements = SmileGeometry.layout(
+                    bitmap.width, bitmap.height, upperLipInner.toSmilePoints(), lowerLipInner.toSmilePoints(), mouthPoints.toSmilePoints(),
+                    width, height, vertical, midline, widthFactors, heightFactors,
+                    rotations, xOffsets, yOffsets
+                )
+                val selected = placements[selectedTooth]
+                val toothX = imageLeft + selected.x * imageScale
+                val toothY = imageTop + selected.y * imageScale
+                val toothW = selected.width * imageScale
+                val toothH = selected.height * imageScale
+                draggingSelectedTooth = touch.x in (toothX - toothW * .12f)..(toothX + toothW * 1.12f) &&
+                    touch.y in (toothY - toothH * .12f)..(toothY + toothH * 1.08f)
+                if (draggingSelectedTooth) onDragStart()
+            }
         }, onDrag = { change, dragAmount ->
-            if (draggingSelectedTooth) {
+            if (draggingLipGuide != 0) {
+                change.consume()
+                val imageScale = min(size.width / bitmap.width, size.height / bitmap.height) * zoom
+                onLipDrag(draggingLipGuide, dragAmount.x / imageScale, dragAmount.y / imageScale)
+            } else if (draggingSelectedTooth) {
                 change.consume()
                 onToothDrag(dragAmount.x, dragAmount.y)
             }
-        }, onDragEnd = { draggingSelectedTooth = false }, onDragCancel = { draggingSelectedTooth = false })
-    }) {
+        }, onDragEnd = { draggingSelectedTooth = false; draggingLipGuide = 0 },
+            onDragCancel = { draggingSelectedTooth = false; draggingLipGuide = 0 })
+    }){
         val image = bitmap.asImageBitmap()
         val scale = min(size.width / bitmap.width, size.height / bitmap.height) * zoom
         val drawnW = bitmap.width * scale
