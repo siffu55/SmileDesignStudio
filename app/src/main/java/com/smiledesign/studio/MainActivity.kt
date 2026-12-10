@@ -100,6 +100,7 @@ private data class DesignSnapshot(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     var bitmap by remember { mutableStateOf<Bitmap?>(null) }
     var imageLoading by remember { mutableStateOf(false) }
     var imageError by remember { mutableStateOf<String?>(null) }
@@ -125,7 +126,7 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
     var panX by remember { mutableFloatStateOf(0f) }
     var panY by remember { mutableFloatStateOf(0f) }
     var showOriginal by remember { mutableStateOf(false) }
-    var savedCases by remember { mutableStateOf(CaseVault.list(context = androidx.compose.ui.platform.LocalContext.current)) }
+    var savedCases by remember { mutableStateOf(CaseVault.list(context)) }
     var caseStatus by remember { mutableStateOf<String?>(null) }
     val undoStack = remember { mutableStateListOf<DesignSnapshot>() }
     val redoStack = remember { mutableStateListOf<DesignSnapshot>() }
@@ -163,7 +164,6 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
         }
     }
     val scope = rememberCoroutineScope()
-    val context = androidx.compose.ui.platform.LocalContext.current
     var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
     val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
         val uri = pendingCameraUri
@@ -352,8 +352,24 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
                                 if (restored != null) {
                                     bitmap = restored
                                     patientName = saved.patientName
-                                    caseStatus = "عکس اصلی پرونده ${saved.id} بازیابی شد. تنظیمات در فایل پرونده نگهداری شده‌اند."
+                                    val restoredSettings = CaseVault.loadSettings(saved)
+                                    toothWidth = restoredSettings.optDouble("toothWidth", .72).toFloat()
+                                    toothHeight = restoredSettings.optDouble("toothHeight", .58).toFloat()
+                                    verticalPosition = restoredSettings.optDouble("verticalPosition", .72).toFloat()
+                                    midline = restoredSettings.optDouble("midline", .50).toFloat()
+                                    brightness = restoredSettings.optDouble("brightness", .92).toFloat()
+                                    vitaShade = restoredSettings.optString("vitaShade", "A2")
+                                    fun restoreArray(key: String, target: MutableList<Float>) {
+                                        val array = restoredSettings.optJSONArray(key) ?: return
+                                        for (i in 0 until minOf(array.length(), target.size)) target[i] = array.optDouble(i, target[i].toDouble()).toFloat()
+                                    }
+                                    restoreArray("widthFactors", toothWidthFactors)
+                                    restoreArray("heightFactors", toothHeightFactors)
+                                    restoreArray("rotations", toothRotations)
+                                    restoreArray("xOffsets", toothXOffsets)
+                                    restoreArray("yOffsets", toothYOffsets)
                                     mouthPoints = emptyList()
+                                    caseStatus = "پرونده ${saved.id} و تنظیمات طراحی بازیابی شد؛ برای استخراج دوباره خطوط لب تحلیل را اجرا کنید."
                                 } else caseStatus = "بازیابی عکس این پرونده ناموفق بود."
                             }, modifier = Modifier.weight(1f)) {
                                 Text("${saved.patientName.ifBlank { "بدون نام" }} · " + SimpleDateFormat("MM-dd HH:mm", Locale.US).format(Date(saved.createdAt)), color = Mint, maxLines = 1)
@@ -457,7 +473,8 @@ private fun renderDesign(source: Bitmap, width: Float, height: Float, vertical: 
         val x = centerX + relative * toothWidth * .96f - toothWidth * .46f + xOffsets[i] * toothWidth
         val taper = 1f - kotlin.math.abs(relative) * .075f
         val h = toothHeight * taper * heightFactors[i]
-        val w = toothWidth * (if (kotlin.math.abs(relative) < 1f) 1.08f else .88f) * widthFactors[i]
+        val anatomicalWidth = when (i) { 3, 4 -> 1.14f; 2, 5 -> .94f; 1, 6 -> .84f; else -> .76f }
+        val w = toothWidth * anatomicalWidth * widthFactors[i]
         val y = centerY + kotlin.math.abs(relative) * toothHeight * .055f + yOffsets[i] * toothHeight
         val p = android.graphics.Path().apply {
             moveTo(x+w*.12f,y)
@@ -522,7 +539,8 @@ private fun SmilePreview(bitmap: Bitmap, width: Float, height: Float, vertical: 
             val x = centerX + relative * toothW * 0.96f - toothW * .46f + xOffsets[i] * toothW
             val taper = 1f - kotlin.math.abs(relative) * .075f
             val h = toothH * taper * heightFactors[i]
-            val w = toothW * (if (kotlin.math.abs(relative) < 1f) 1.08f else .88f) * widthFactors[i]
+            val anatomicalWidth = when (i) { 3, 4 -> 1.14f; 2, 5 -> .94f; 1, 6 -> .84f; else -> .76f }
+            val w = toothW * anatomicalWidth * widthFactors[i]
             val y = base + kotlin.math.abs(relative) * toothH * .055f + yOffsets[i] * toothH
             val path = Path().apply {
                 moveTo(x + w * .12f, y)
