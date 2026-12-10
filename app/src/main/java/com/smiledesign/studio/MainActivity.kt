@@ -255,10 +255,10 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
                                 facialMidlinePoint = null
                                 analysisStatus = "چهره پیدا نشد؛ عکس روبه‌رو و روشن انتخاب کنید."
                             } else {
-                                upperLipOuterPoints = face.getContour(FaceContour.UPPER_LIP_TOP)?.points.orEmpty()
-                                lowerLipOuterPoints = face.getContour(FaceContour.LOWER_LIP_BOTTOM)?.points.orEmpty()
-                                upperLipInnerPoints = face.getContour(FaceContour.UPPER_LIP_BOTTOM)?.points.orEmpty()
-                                lowerLipInnerPoints = face.getContour(FaceContour.LOWER_LIP_TOP)?.points.orEmpty()
+                                upperLipOuterPoints = smoothLipContour(face.getContour(FaceContour.UPPER_LIP_TOP)?.points.orEmpty())
+                                lowerLipOuterPoints = smoothLipContour(face.getContour(FaceContour.LOWER_LIP_BOTTOM)?.points.orEmpty())
+                                upperLipInnerPoints = smoothLipContour(face.getContour(FaceContour.UPPER_LIP_BOTTOM)?.points.orEmpty())
+                                lowerLipInnerPoints = smoothLipContour(face.getContour(FaceContour.LOWER_LIP_TOP)?.points.orEmpty())
                                 val inner = upperLipInnerPoints + lowerLipInnerPoints
                                 mouthPoints = if (inner.size >= 6) inner else upperLipOuterPoints + lowerLipOuterPoints
                                 fun contourCenter(type: Int): PointF? {
@@ -326,7 +326,7 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
                         SmilePreview(current, toothWidth, toothHeight, verticalPosition, midline, brightness, showGuides, mouthPoints, upperLipOuterPoints, lowerLipOuterPoints, upperLipInnerPoints, lowerLipInnerPoints, eyeLinePoints, facialMidlinePoint, vitaShade, toothWidthFactors, toothHeightFactors, toothRotations, toothXOffsets, toothYOffsets, toothShapes, zoom, panX, panY, selectedTooth, !showOriginal, onDragStart = { saveCheckpoint() }, onToothDrag = { dx, dy ->
                     val archPx = if (mouthPoints.size >= 6) (mouthPoints.maxOf { it.x } - mouthPoints.minOf { it.x }) * .94f else current.width * toothWidth * .62f
                     val oneToothPx = (archPx / 8.4f).coerceAtLeast(1f)
-                    val oneToothHeightPx = (current.height * toothHeight * .19f).coerceAtLeast(1f)
+                    val oneToothHeightPx = (if (mouthPoints.size >= 6) (mouthPoints.maxOf { it.y } - mouthPoints.minOf { it.y }) * (toothHeight / .55f).coerceIn(.55f, 1.45f) else current.height * toothHeight * .19f).coerceAtLeast(1f)
                     toothXOffsets[selectedTooth] = (toothXOffsets[selectedTooth] + dx / oneToothPx).coerceIn(-.5f, .5f)
                     toothYOffsets[selectedTooth] = (toothYOffsets[selectedTooth] + dy / oneToothHeightPx).coerceIn(-.5f, .5f)
                 })
@@ -521,6 +521,17 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
     }
 }
 
+private fun smoothLipContour(points: List<PointF>): List<PointF> {
+    if (points.size < 5) return points
+    return points.mapIndexed { index, point ->
+        if (index < 2 || index >= points.size - 2) point
+        else {
+            val window = points.subList(index - 2, index + 3)
+            PointF(window.map { it.x }.average().toFloat(), window.map { it.y }.average().toFloat())
+        }
+    }
+}
+
 private fun renderDesign(source: Bitmap, width: Float, height: Float, vertical: Float, midline: Float, brightness: Float, shadeName: String, mouthPoints: List<PointF>, widthFactors: List<Float>, heightFactors: List<Float>, rotations: List<Float>, xOffsets: List<Float>, yOffsets: List<Float>, shapes: List<Int>, zoom: Float, panX: Float, panY: Float): Bitmap {
     val result = source.copy(Bitmap.Config.ARGB_8888, true)
     val canvas = android.graphics.Canvas(result)
@@ -534,9 +545,10 @@ private fun renderDesign(source: Bitmap, width: Float, height: Float, vertical: 
     val top = if (detected) mouthPoints.minOf { it.y } else result.height * vertical
     val bottom = if (detected) mouthPoints.maxOf { it.y } else result.height * vertical + result.height * .08f
     val centerX = (left + right) / 2f
-    val centerY = top * .72f + bottom * .28f
+    val apertureHeight = (bottom - top).coerceAtLeast(result.height * .025f)
+    val centerY = if (detected) top + apertureHeight * .035f else top * .72f + bottom * .28f
     val archWidth = if (detected) (right - left) * .94f else result.width * width * .62f
-    val toothHeight = result.height * height * .19f
+    val toothHeight = if (detected) apertureHeight * (height / .55f).coerceIn(.55f, 1.45f) else result.height * height * .19f
     val toothWidth = archWidth / 8.4f
     val baseColor = when (shadeName) {
         "A1" -> android.graphics.Color.rgb(255,248,232)
@@ -664,10 +676,11 @@ private fun SmilePreview(bitmap: Bitmap, width: Float, height: Float, vertical: 
             val t = if (hasLip) mouthPoints.minOf { it.y } else bitmap.height * vertical
             val b = if (hasLip) mouthPoints.maxOf { it.y } else bitmap.height * vertical + bitmap.height * .08f
             val cx = imageLeft + ((l + r) / 2f) * imageScale
-            val cy = imageTop + (t * .72f + b * .28f) * imageScale
+            val aperture = (b - t).coerceAtLeast(bitmap.height * .025f)
+            val cy = imageTop + (t + aperture * .035f) * imageScale
             val arch = if (hasLip) (r - l) * imageScale * .94f else imageW * width * .62f
             val oneW = arch / 8.4f
-            val oneH = imageH * height * .19f
+            val oneH = if (hasLip) aperture * imageScale * (height / .55f).coerceIn(.55f, 1.45f) else imageH * height * .19f
             val rel = selectedTooth - 3.5f
             val anatomical = when (selectedTooth) { 3, 4 -> 1.14f; 2, 5 -> .94f; 1, 6 -> .84f; else -> .76f }
             val toothX = cx + rel * oneW * .96f - oneW * .46f + xOffsets[selectedTooth] * oneW
@@ -700,7 +713,7 @@ private fun SmilePreview(bitmap: Bitmap, width: Float, height: Float, vertical: 
         val centerX = left + ((mouthLeft + mouthRight) / 2f) * scale
         val centerY = top + (mouthTop * .72f + mouthBottom * .28f) * scale
         val archWidth = if (detected) (mouthRight - mouthLeft) * scale * .94f else drawnW * width * .62f
-        val apertureHeight = (mouthBottom - mouthTop).coerceAtLeast(drawnH * .025f)
+        val apertureHeight = (mouthBottom - mouthTop).coerceAtLeast(bitmap.height * .025f)
         val toothH = if (detected) apertureHeight * scale * (height / .55f).coerceIn(.55f, 1.45f) else drawnH * height * .19f
         val count = 8
         val toothW = archWidth / 8.4f
