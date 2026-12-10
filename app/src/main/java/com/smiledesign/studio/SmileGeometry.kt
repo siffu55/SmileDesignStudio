@@ -82,9 +82,22 @@ object SmileGeometry {
                 y = top + verticalOffset + yOffset * localAperture,
                 width = w.coerceAtLeast(1f),
                 height = h.coerceAtLeast(1f),
-                rotation = rotations.getOrElse(index) { 0f }
+                // Follow the local smile-arc tangent: central incisors stay nearly upright,
+                // while lateral teeth turn progressively with the curvature of the lip line.
+                rotation = (rotations.getOrElse(index) { 0f } +
+                    archTangentDegrees(upperInner, x, scaledStep) * .38f)
+                    .coerceIn(-22f, 22f)
             )
         }
+    }
+
+    private fun archTangentDegrees(points: List<SmilePoint>, x: Float, step: Float): Float {
+        if (points.size < 4) return 0f
+        val delta = (step * .30f).coerceAtLeast(2f)
+        val before = sampleY(points, x - delta) ?: return 0f
+        val after = sampleY(points, x + delta) ?: return 0f
+        val slope = (after - before) / (2f * delta)
+        return Math.toDegrees(kotlin.math.atan(slope.toDouble())).toFloat()
     }
 
     private fun sampleY(points: List<SmilePoint>, x: Float): Float? {
