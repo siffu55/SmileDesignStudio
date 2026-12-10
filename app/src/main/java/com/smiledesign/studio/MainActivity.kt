@@ -477,7 +477,7 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
                 }
                 Text(if (showOriginal) "نمایش عکس اصلی بدون لایه طراحی" else "پیش‌نمایش طراحی فعال است", color = Color.LightGray, fontSize = 11.sp)
                 Text("تنظیمات طراحی", color = Mint, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                Text("اصلاح مستقل دندان‌ها", color = Mint, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                Text("قوس دندانی برای انتخاب مستقیم هر دندان", color = Mint, fontWeight = FontWeight.Bold, fontSize = 17.sp)
                 Text("دندان مورد نظر را انتخاب کنید؛ تغییرات فقط روی همان دندان اعمال می‌شود.", color = Color.LightGray, fontSize = 12.sp)
                 Text("برای جابه‌جایی مستقیم، انگشت را روی خود دندان انتخاب‌شده نگه دارید و بکشید. برای تغییر اندازه و چرخش از لغزنده‌ها استفاده کنید.", color = Mint, fontSize = 11.sp)
                 ToothArchSelector(selected = selectedTooth, onSelect = { selectedTooth = it })
@@ -493,10 +493,10 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
                     }
                 }
                 OutlinedButton(onClick = { saveCheckpoint(); toothWidthFactors.indices.forEach { toothWidthFactors[it] = 1f; toothHeightFactors[it] = 1f; toothRotations[it] = 0f; toothXOffsets[it] = 0f; toothYOffsets[it] = 0f; toothShapes[it] = 0 } }, modifier = Modifier.fillMaxWidth()) { Text("بازنشانی فرم دندان‌ها", color = Mint) }
-                SliderRow("عرض قوس دندانی", toothWidth, { toothWidth = it }, .35f..1f, onStart = { saveCheckpoint() })
+                SliderRow("عرض قوس لبخند", toothWidth, { toothWidth = it }, .35f..1f, onStart = { saveCheckpoint() })
                 SliderRow("ارتفاع دندان‌ها", toothHeight, { toothHeight = it }, .25f..0.9f, onStart = { saveCheckpoint() })
-                SliderRow("موقعیت عمودی", verticalPosition, { verticalPosition = it }, .50f..0.92f, onStart = { saveCheckpoint() })
-                SliderRow("خط وسط صورت", midline, { midline = it }, .35f..0.65f, onStart = { saveCheckpoint() })
+                SliderRow("تنظیم عمودی نسبت به خط لب", verticalPosition, { verticalPosition = it }, .50f..0.92f, onStart = { saveCheckpoint() })
+                SliderRow("اصلاح خط وسط دندان‌ها", midline, { midline = it }, .35f..0.65f, onStart = { saveCheckpoint() })
                 Text("انتخاب رنگ دندان (VITA)", color = Color.White, fontSize = 13.sp)
                 Box {
                     OutlinedButton(onClick = { shadeMenu = true }) { Text("رنگ انتخابی: $vitaShade", color = Mint) }
@@ -544,10 +544,10 @@ private fun renderDesign(source: Bitmap, width: Float, height: Float, vertical: 
     val right = if (detected) mouthPoints.maxOf { it.x } else result.width * midline + result.width * width * .31f
     val top = if (detected) mouthPoints.minOf { it.y } else result.height * vertical
     val bottom = if (detected) mouthPoints.maxOf { it.y } else result.height * vertical + result.height * .08f
-    val centerX = (left + right) / 2f
+    val centerX = (left + right) / 2f + if (detected) (midline - .5f) * result.width * .5f else 0f
     val apertureHeight = (bottom - top).coerceAtLeast(result.height * .025f)
-    val centerY = if (detected) top + apertureHeight * .035f else top * .72f + bottom * .28f
-    val archWidth = if (detected) (right - left) * .94f else result.width * width * .62f
+    val centerY = if (detected) top + apertureHeight * .035f + (vertical - .72f) * result.height * .5f else top * .72f + bottom * .28f
+    val archWidth = if (detected) (right - left) * .94f * (width / .72f).coerceIn(.55f, 1.4f) else result.width * width * .62f
     val toothHeight = if (detected) apertureHeight * (height / .55f).coerceIn(.55f, 1.45f) else result.height * height * .19f
     val toothWidth = archWidth / 8.4f
     val baseColor = when (shadeName) {
@@ -612,7 +612,7 @@ private fun ToothArchSelector(selected: Int, onSelect: (Int) -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
         labels.forEachIndexed { index, label ->
             val isSelected = selected == index
-            val archDrop = (3.5f - kotlin.math.abs(index - 3.5f)) * 3f
+            val archDrop = (3.5f - kotlin.math.abs(index - 3.5f)) * 4.5f
             Column(
                 Modifier.weight(1f).offset(y = archDrop.dp)
                     .clip(RoundedCornerShape(12.dp))
@@ -675,10 +675,10 @@ private fun SmilePreview(bitmap: Bitmap, width: Float, height: Float, vertical: 
             val r = if (hasLip) mouthPoints.maxOf { it.x } else bitmap.width * midline + bitmap.width * width * .31f
             val t = if (hasLip) mouthPoints.minOf { it.y } else bitmap.height * vertical
             val b = if (hasLip) mouthPoints.maxOf { it.y } else bitmap.height * vertical + bitmap.height * .08f
-            val cx = imageLeft + ((l + r) / 2f) * imageScale
+            val cx = imageLeft + (((l + r) / 2f) + (midline - .5f) * bitmap.width * .5f) * imageScale
             val aperture = (b - t).coerceAtLeast(bitmap.height * .025f)
-            val cy = imageTop + (t + aperture * .035f) * imageScale
-            val arch = if (hasLip) (r - l) * imageScale * .94f else imageW * width * .62f
+            val cy = imageTop + (t + aperture * .035f + (vertical - .72f) * bitmap.height * .5f) * imageScale
+            val arch = if (hasLip) (r - l) * imageScale * .94f * (width / .72f).coerceIn(.55f, 1.4f) else imageW * width * .62f
             val oneW = arch / 8.4f
             val oneH = if (hasLip) aperture * imageScale * (height / .55f).coerceIn(.55f, 1.45f) else imageH * height * .19f
             val rel = selectedTooth - 3.5f
@@ -710,9 +710,9 @@ private fun SmilePreview(bitmap: Bitmap, width: Float, height: Float, vertical: 
         val mouthRight = if (detected) mouthPoints.maxOf { it.x } else bitmap.width * midline + bitmap.width * width * .31f
         val mouthTop = if (detected) mouthPoints.minOf { it.y } else bitmap.height * vertical
         val mouthBottom = if (detected) mouthPoints.maxOf { it.y } else bitmap.height * vertical + bitmap.height * .08f
-        val centerX = left + ((mouthLeft + mouthRight) / 2f) * scale
-        val centerY = top + (mouthTop * .72f + mouthBottom * .28f) * scale
-        val archWidth = if (detected) (mouthRight - mouthLeft) * scale * .94f else drawnW * width * .62f
+        val centerX = left + ((mouthLeft + mouthRight) / 2f + (midline - .5f) * bitmap.width * .5f) * scale
+        val centerY = top + (mouthTop + (vertical - .72f) * bitmap.height * .5f) * scale
+        val archWidth = if (detected) (mouthRight - mouthLeft) * scale * .94f * (width / .72f).coerceIn(.55f, 1.4f) else drawnW * width * .62f
         val apertureHeight = (mouthBottom - mouthTop).coerceAtLeast(bitmap.height * .025f)
         val toothH = if (detected) apertureHeight * scale * (height / .55f).coerceIn(.55f, 1.45f) else drawnH * height * .19f
         val count = 8
