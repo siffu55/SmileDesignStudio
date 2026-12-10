@@ -119,6 +119,7 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
     val toothYOffsets = remember { mutableStateListOf(0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f) }
     var selectedTooth by remember { mutableIntStateOf(2) }
     var patientName by remember { mutableStateOf("") }
+    var caseNotes by remember { mutableStateOf("") }
     var mouthPoints by remember { mutableStateOf<List<PointF>>(emptyList()) }
     var analysisStatus by remember { mutableStateOf("تحلیل چهره هنوز انجام نشده است") }
     var analyzing by remember { mutableStateOf(false) }
@@ -214,6 +215,7 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
                 Text("طراحی و شبیه‌سازی دستی لبخند", color = Color.LightGray, fontSize = 14.sp)
                 Spacer(Modifier.height(14.dp))
                 OutlinedTextField(value = patientName, onValueChange = { patientName = it }, modifier = Modifier.fillMaxWidth(), label = { Text("نام یا کد بیمار") }, singleLine = true, colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White, focusedBorderColor = Mint, unfocusedBorderColor = Color.Gray, focusedLabelColor = Mint, unfocusedLabelColor = Color.LightGray))
+                OutlinedTextField(value = caseNotes, onValueChange = { caseNotes = it }, modifier = Modifier.fillMaxWidth(), label = { Text("یادداشت پرونده / خواسته بیمار") }, minLines = 2, maxLines = 4, colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White, focusedBorderColor = Mint, unfocusedBorderColor = Color.Gray, focusedLabelColor = Mint, unfocusedLabelColor = Color.LightGray))
                 Spacer(Modifier.height(10.dp))
                 Button(onClick = { launcher.launch(arrayOf("image/*")) }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Mint), shape = RoundedCornerShape(12.dp)) {
                     Text(if (bitmap == null) "انتخاب عکس بیمار" else "تغییر عکس بیمار", color = Navy, fontWeight = FontWeight.Bold)
@@ -297,7 +299,7 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
                         val settings = org.json.JSONObject().apply {
                             put("toothWidth", toothWidth); put("toothHeight", toothHeight)
                             put("verticalPosition", verticalPosition); put("midline", midline)
-                            put("brightness", brightness); put("vitaShade", vitaShade)
+                            put("brightness", brightness); put("vitaShade", vitaShade); put("notes", caseNotes)
                             put("widthFactors", org.json.JSONArray(toothWidthFactors.toList()))
                             put("heightFactors", org.json.JSONArray(toothHeightFactors.toList()))
                             put("rotations", org.json.JSONArray(toothRotations.toList()))
@@ -328,7 +330,9 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
                         page.canvas.drawBitmap(design, null, dst, paint)
                         paint.textSize = 20f
                         page.canvas.drawText("VITA shade: ${vitaShade} | Face/lip contour analysis: ${if (mouthPoints.size >= 6) "detected" else "not available"}", 60f, 1540f, paint)
-                        page.canvas.drawText("Visual simulation only. Verify clinically; not a treatment prescription.", 60f, 1600f, paint)
+                        val noteLines = caseNotes.take(150).chunked(75)
+                        noteLines.forEachIndexed { index, line -> page.canvas.drawText("Note: $line", 60f, 1600f + index * 28f, paint) }
+                        page.canvas.drawText("Visual simulation only. Verify clinically; not a treatment prescription.", 60f, 1690f, paint)
                         pdf.finishPage(page)
                         val values = ContentValues().apply {
                             put(MediaStore.MediaColumns.DISPLAY_NAME, "SmileReport_${System.currentTimeMillis()}.pdf")
@@ -359,6 +363,7 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
                                     midline = restoredSettings.optDouble("midline", .50).toFloat()
                                     brightness = restoredSettings.optDouble("brightness", .92).toFloat()
                                     vitaShade = restoredSettings.optString("vitaShade", "A2")
+                                    caseNotes = restoredSettings.optString("notes", "")
                                     fun restoreArray(key: String, target: MutableList<Float>) {
                                         val array = restoredSettings.optJSONArray(key) ?: return
                                         for (i in 0 until minOf(array.length(), target.size)) target[i] = array.optDouble(i, target[i].toDouble()).toFloat()
