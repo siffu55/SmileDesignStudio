@@ -335,7 +335,7 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
                     } else {
                         SmilePreview(current, toothWidth, toothHeight, verticalPosition, midline, brightness, showGuides, mouthPoints, adjustedUpperOuter, adjustedLowerOuter, adjustedUpperInner, adjustedLowerInner, eyeLinePoints, facialMidlinePoint, vitaShade, toothWidthFactors, toothHeightFactors, toothRotations, toothXOffsets, toothYOffsets, toothShapes, zoom, panX, panY, selectedTooth, !showOriginal, onDragStart = { saveCheckpoint() }, onToothDrag = { dx, dy ->
                     val oneToothPx = ((mouthPoints.maxOfOrNull { it.x } ?: current.width * .6f) - (mouthPoints.minOfOrNull { it.x } ?: current.width * .4f)).coerceAtLeast(1f) / 8f
-                    val activeLayout = SmileGeometry.layout(current.width, current.height, upperLipInnerPoints, lowerLipInnerPoints, mouthPoints, toothWidth, toothHeight, verticalPosition, midline, toothWidthFactors, toothHeightFactors, toothRotations, toothXOffsets, toothYOffsets)
+                    val activeLayout = SmileGeometry.layout(current.width, current.height, adjustedUpperInner.toSmilePoints(), adjustedLowerInner.toSmilePoints(), mouthPoints.toSmilePoints(), toothWidth, toothHeight, verticalPosition, midline, toothWidthFactors, toothHeightFactors, toothRotations, toothXOffsets, toothYOffsets)
                     val oneToothHeightPx = activeLayout.getOrNull(selectedTooth)?.height?.coerceAtLeast(1f) ?: (current.height * .08f)
                     toothXOffsets[selectedTooth] = (toothXOffsets[selectedTooth] + dx / oneToothPx).coerceIn(-.5f, .5f)
                     toothYOffsets[selectedTooth] = (toothYOffsets[selectedTooth] + dy / oneToothHeightPx).coerceIn(-.5f, .5f)
@@ -539,6 +539,8 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
     }
 }
 
+private fun List<PointF>.toSmilePoints(): List<SmilePoint> = map { SmilePoint(it.x, it.y) }
+
 private fun smoothLipContour(points: List<PointF>): List<PointF> {
     if (points.size < 5) return points
     return points.mapIndexed { index, point ->
@@ -559,7 +561,7 @@ private fun renderDesign(source: Bitmap, width: Float, height: Float, vertical: 
     val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { style = android.graphics.Paint.Style.FILL }
     val detected = upperInner.size >= 4 && lowerInner.size >= 4
     val placements = SmileGeometry.layout(
-        result.width, result.height, upperInner, lowerInner, mouthPoints,
+        result.width, result.height, upperInner.toSmilePoints(), lowerInner.toSmilePoints(), mouthPoints.toSmilePoints(),
         width, height, vertical, midline, widthFactors, heightFactors,
         rotations, xOffsets, yOffsets
     )
@@ -682,7 +684,7 @@ private fun SmilePreview(bitmap: Bitmap, width: Float, height: Float, vertical: 
             val imageLeft = (size.width - imageW) / 2f + panX
             val imageTop = (size.height - imageH) / 2f + panY
             val placements = SmileGeometry.layout(
-                bitmap.width, bitmap.height, upperLipInner, lowerLipInner, mouthPoints,
+                bitmap.width, bitmap.height, upperLipInner.toSmilePoints(), lowerLipInner.toSmilePoints(), mouthPoints.toSmilePoints(),
                 width, height, vertical, midline, widthFactors, heightFactors,
                 rotations, xOffsets, yOffsets
             )
