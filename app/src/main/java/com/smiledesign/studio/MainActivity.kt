@@ -464,6 +464,7 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
                 Text("تنظیمات طراحی", color = Mint, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                 Text("اصلاح مستقل دندان‌ها", color = Mint, fontWeight = FontWeight.Bold, fontSize = 17.sp)
                 Text("دندان مورد نظر را انتخاب کنید؛ تغییرات فقط روی همان دندان اعمال می‌شود.", color = Color.LightGray, fontSize = 12.sp)
+                Text("برای جابه‌جایی مستقیم، انگشت را روی خود دندان انتخاب‌شده نگه دارید و بکشید. برای تغییر اندازه و چرخش از لغزنده‌ها استفاده کنید.", color = Mint, fontSize = 11.sp)
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     listOf("14", "13", "12", "11", "21", "22", "23", "24").forEachIndexed { index, label ->
                         FilterChip(selected = selectedTooth == index, onClick = { selectedTooth = index }, label = { Text(label) }, colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Mint, selectedLabelColor = Navy, labelColor = Color.White))
@@ -583,7 +584,7 @@ private fun SliderRow(label: String, value: Float, onValue: (Float) -> Unit, ran
 
 @Composable
 private fun SmilePreview(bitmap: Bitmap, width: Float, height: Float, vertical: Float, midline: Float, brightness: Float, guides: Boolean, mouthPoints: List<PointF>, eyeLinePoints: List<PointF>, facialMidlinePoint: PointF?, vitaShade: String, widthFactors: List<Float>, heightFactors: List<Float>, rotations: List<Float>, xOffsets: List<Float>, yOffsets: List<Float>, zoom: Float, panX: Float, panY: Float, selectedTooth: Int, showDesign: Boolean, onDragStart: () -> Unit, onToothDrag: (Float, Float) -> Unit) {
-    Canvas(Modifier.fillMaxWidth().fillMaxHeight().pointerInput(selectedTooth, bitmap, zoom, width, height, vertical, midline, mouthPoints, xOffsets, yOffsets, widthFactors, heightFactors) {
+    Canvas(Modifier.fillMaxWidth().fillMaxHeight().pointerInput(selectedTooth, bitmap, zoom, panX, panY, width, height, vertical, midline, mouthPoints, xOffsets, yOffsets, widthFactors, heightFactors) {
         var draggingSelectedTooth = false
         detectDragGestures(onDragStart = { touch ->
             val imageScale = min(size.width / bitmap.width, size.height / bitmap.height) * zoom
