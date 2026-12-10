@@ -603,12 +603,48 @@ private fun renderDesign(source: Bitmap, width: Float, height: Float, vertical: 
         val w = placement.width
         val h = placement.height
         val shape = shapes.getOrElse(i) { 0 }
+        val type = if (shape != 0) shape else when (i) {
+            3, 4 -> 1
+            2, 5 -> 2
+            1, 6 -> 3
+            else -> 4
+        }
         val p = android.graphics.Path().apply {
-            when (shape) {
-                1 -> { moveTo(x+w*.08f,y); quadTo(x+w*.5f,y-h*.06f,x+w*.92f,y); quadTo(x+w*1.01f,y+h*.72f,x+w*.90f,y+h*.94f); quadTo(x+w*.5f,y+h*1.01f,x+w*.10f,y+h*.94f); quadTo(x-w*.01f,y+h*.72f,x+w*.08f,y); }
-                2 -> { moveTo(x+w*.18f,y); quadTo(x+w*.5f,y-h*.12f,x+w*.82f,y); quadTo(x+w*1.06f,y+h*.46f,x+w*.76f,y+h*.96f); quadTo(x+w*.5f,y+h*1.08f,x+w*.24f,y+h*.96f); quadTo(x-w*.06f,y+h*.46f,x+w*.18f,y); }
-                3 -> { moveTo(x+w*.22f,y); quadTo(x+w*.5f,y-h*.06f,x+w*.78f,y); quadTo(x+w*1.03f,y+h*.58f,x+w*.78f,y+h*.94f); quadTo(x+w*.5f,y+h*1.02f,x+w*.22f,y+h*.94f); quadTo(x-w*.03f,y+h*.58f,x+w*.22f,y); }
-                else -> { moveTo(x+w*.12f,y); quadTo(x+w*.5f,y-h*.10f,x+w*.88f,y); quadTo(x+w*1.02f,y+h*.58f,x+w*.82f,y+h*.92f); quadTo(x+w*.5f,y+h*1.04f,x+w*.18f,y+h*.92f); quadTo(x-w*.02f,y+h*.58f,x+w*.12f,y); }
+            when (type) {
+                1 -> {
+                    moveTo(x+w*.19f,y+h*.035f)
+                    cubicTo(x+w*.34f,y-h*.005f,x+w*.66f,y-h*.005f,x+w*.81f,y+h*.035f)
+                    cubicTo(x+w*.94f,y+h*.16f,x+w*.97f,y+h*.48f,x+w*.94f,y+h*.76f)
+                    cubicTo(x+w*.92f,y+h*.91f,x+w*.84f,y+h*.975f,x+w*.72f,y+h*.965f)
+                    cubicTo(x+w*.62f,y+h*.955f,x+w*.56f,y+h*.945f,x+w*.50f,y+h*.955f)
+                    cubicTo(x+w*.44f,y+h*.945f,x+w*.38f,y+h*.955f,x+w*.28f,y+h*.965f)
+                    cubicTo(x+w*.16f,y+h*.975f,x+w*.08f,y+h*.91f,x+w*.06f,y+h*.76f)
+                    cubicTo(x+w*.03f,y+h*.48f,x+w*.06f,y+h*.16f,x+w*.19f,y+h*.035f)
+                }
+                2 -> {
+                    moveTo(x+w*.22f,y+h*.045f)
+                    cubicTo(x+w*.37f,y-h*.015f,x+w*.66f,y+h*.005f,x+w*.80f,y+h*.07f)
+                    cubicTo(x+w*.94f,y+h*.22f,x+w*.95f,y+h*.53f,x+w*.87f,y+h*.79f)
+                    cubicTo(x+w*.82f,y+h*.94f,x+w*.70f,y+h*.99f,x+w*.56f,y+h*.965f)
+                    cubicTo(x+w*.43f,y+h*.99f,x+w*.28f,y+h*.98f,x+w*.17f,y+h*.88f)
+                    cubicTo(x+w*.07f,y+h*.72f,x+w*.08f,y+h*.29f,x+w*.22f,y+h*.045f)
+                }
+                3 -> {
+                    moveTo(x+w*.24f,y+h*.04f)
+                    cubicTo(x+w*.39f,y-h*.015f,x+w*.67f,y+h*.005f,x+w*.80f,y+h*.09f)
+                    cubicTo(x+w*.94f,y+h*.29f,x+w*.91f,y+h*.59f,x+w*.78f,y+h*.82f)
+                    cubicTo(x+w*.69f,y+h*.94f,x+w*.57f,y+h*.975f,x+w*.50f,y+h*.91f)
+                    cubicTo(x+w*.43f,y+h*.975f,x+w*.31f,y+h*.94f,x+w*.22f,y+h*.82f)
+                    cubicTo(x+w*.09f,y+h*.59f,x+w*.06f,y+h*.29f,x+w*.24f,y+h*.04f)
+                }
+                else -> {
+                    moveTo(x+w*.20f,y+h*.055f)
+                    cubicTo(x+w*.36f,y-h*.015f,x+w*.66f,y-h*.015f,x+w*.82f,y+h*.055f)
+                    cubicTo(x+w*.96f,y+h*.22f,x+w*.95f,y+h*.57f,x+w*.82f,y+h*.82f)
+                    cubicTo(x+w*.73f,y+h*.96f,x+w*.61f,y+h*.985f,x+w*.50f,y+h*.94f)
+                    cubicTo(x+w*.39f,y+h*.985f,x+w*.27f,y+h*.96f,x+w*.18f,y+h*.82f)
+                    cubicTo(x+w*.05f,y+h*.57f,x+w*.04f,y+h*.22f,x+w*.20f,y+h*.055f)
+                }
             }
             close()
         }
@@ -831,35 +867,43 @@ private fun buildComposeToothPath(x: Float, y: Float, w: Float, h: Float, index:
     }
     return Path().apply {
         when (type) {
+            // Maxillary central incisor: broad crown, gently rounded line angles and a near-flat incisal edge.
             1 -> {
-                moveTo(x+w*.10f,y+h*.025f)
-                cubicTo(x+w*.22f,y-h*.025f,x+w*.78f,y-h*.025f,x+w*.90f,y+h*.025f)
-                cubicTo(x+w*1.04f,y+h*.27f,x+w*.99f,y+h*.72f,x+w*.84f,y+h*.91f)
-                cubicTo(x+w*.70f,y+h*.99f,x+w*.59f,y+h*.965f,x+w*.50f,y+h*.945f)
-                cubicTo(x+w*.41f,y+h*.965f,x+w*.30f,y+h*.99f,x+w*.16f,y+h*.91f)
-                cubicTo(x+w*.01f,y+h*.72f,x-w*.04f,y+h*.27f,x+w*.10f,y+h*.025f)
+                moveTo(x+w*.19f,y+h*.035f)
+                cubicTo(x+w*.34f,y-h*.005f,x+w*.66f,y-h*.005f,x+w*.81f,y+h*.035f)
+                cubicTo(x+w*.94f,y+h*.16f,x+w*.97f,y+h*.48f,x+w*.94f,y+h*.76f)
+                cubicTo(x+w*.92f,y+h*.91f,x+w*.84f,y+h*.975f,x+w*.72f,y+h*.965f)
+                cubicTo(x+w*.62f,y+h*.955f,x+w*.56f,y+h*.945f,x+w*.50f,y+h*.955f)
+                cubicTo(x+w*.44f,y+h*.945f,x+w*.38f,y+h*.955f,x+w*.28f,y+h*.965f)
+                cubicTo(x+w*.16f,y+h*.975f,x+w*.08f,y+h*.91f,x+w*.06f,y+h*.76f)
+                cubicTo(x+w*.03f,y+h*.48f,x+w*.06f,y+h*.16f,x+w*.19f,y+h*.035f)
             }
+            // Lateral incisor: narrower and more rounded, with a subtly sloping distal corner.
             2 -> {
-                moveTo(x+w*.18f,y+h*.02f)
-                cubicTo(x+w*.32f,y-h*.035f,x+w*.68f,y-h*.035f,x+w*.82f,y+h*.02f)
-                cubicTo(x+w*1.02f,y+h*.28f,x+w*.94f,y+h*.72f,x+w*.76f,y+h*.94f)
-                cubicTo(x+w*.62f,y+h*1.02f,x+w*.38f,y+h*1.02f,x+w*.24f,y+h*.94f)
-                cubicTo(x+w*.06f,y+h*.72f,x-w*.02f,y+h*.28f,x+w*.18f,y+h*.02f)
+                moveTo(x+w*.22f,y+h*.045f)
+                cubicTo(x+w*.37f,y-h*.015f,x+w*.66f,y+h*.005f,x+w*.80f,y+h*.07f)
+                cubicTo(x+w*.94f,y+h*.22f,x+w*.95f,y+h*.53f,x+w*.87f,y+h*.79f)
+                cubicTo(x+w*.82f,y+h*.94f,x+w*.70f,y+h*.99f,x+w*.56f,y+h*.965f)
+                cubicTo(x+w*.43f,y+h*.99f,x+w*.28f,y+h*.98f,x+w*.17f,y+h*.88f)
+                cubicTo(x+w*.07f,y+h*.72f,x+w*.08f,y+h*.29f,x+w*.22f,y+h*.045f)
             }
+            // Canine: convex labial outline and a distinct cusp tip.
             3 -> {
-                moveTo(x+w*.20f,y+h*.035f)
-                cubicTo(x+w*.36f,y-h*.06f,x+w*.68f,y-h*.025f,x+w*.82f,y+h*.08f)
-                cubicTo(x+w*1.02f,y+h*.35f,x+w*.92f,y+h*.70f,x+w*.72f,y+h*.90f)
-                cubicTo(x+w*.62f,y+h*.99f,x+w*.55f,y+h*1.015f,x+w*.50f,y+h*.94f)
-                cubicTo(x+w*.43f,y+h*1.015f,x+w*.35f,y+h*.99f,x+w*.25f,y+h*.90f)
-                cubicTo(x+w*.08f,y+h*.70f,x-w*.02f,y+h*.35f,x+w*.20f,y+h*.035f)
+                moveTo(x+w*.24f,y+h*.04f)
+                cubicTo(x+w*.39f,y-h*.015f,x+w*.67f,y+h*.005f,x+w*.80f,y+h*.09f)
+                cubicTo(x+w*.94f,y+h*.29f,x+w*.91f,y+h*.59f,x+w*.78f,y+h*.82f)
+                cubicTo(x+w*.69f,y+h*.94f,x+w*.57f,y+h*.975f,x+w*.50f,y+h*.91f)
+                cubicTo(x+w*.43f,y+h*.975f,x+w*.31f,y+h*.94f,x+w*.22f,y+h*.82f)
+                cubicTo(x+w*.09f,y+h*.59f,x+w*.06f,y+h*.29f,x+w*.24f,y+h*.04f)
             }
+            // First premolar: fuller buccal crown with a gently rounded occlusal contour.
             else -> {
-                moveTo(x+w*.22f,y+h*.025f)
-                cubicTo(x+w*.36f,y-h*.025f,x+w*.64f,y-h*.025f,x+w*.78f,y+h*.025f)
-                cubicTo(x+w*.98f,y+h*.30f,x+w*.92f,y+h*.70f,x+w*.73f,y+h*.92f)
-                cubicTo(x+w*.62f,y+h*1.00f,x+w*.38f,y+h*1.00f,x+w*.27f,y+h*.92f)
-                cubicTo(x+w*.08f,y+h*.70f,x+w*.02f,y+h*.30f,x+w*.22f,y+h*.025f)
+                moveTo(x+w*.20f,y+h*.055f)
+                cubicTo(x+w*.36f,y-h*.015f,x+w*.66f,y-h*.015f,x+w*.82f,y+h*.055f)
+                cubicTo(x+w*.96f,y+h*.22f,x+w*.95f,y+h*.57f,x+w*.82f,y+h*.82f)
+                cubicTo(x+w*.73f,y+h*.96f,x+w*.61f,y+h*.985f,x+w*.50f,y+h*.94f)
+                cubicTo(x+w*.39f,y+h*.985f,x+w*.27f,y+h*.96f,x+w*.18f,y+h*.82f)
+                cubicTo(x+w*.05f,y+h*.57f,x+w*.04f,y+h*.22f,x+w*.20f,y+h*.055f)
             }
         }
         close()
