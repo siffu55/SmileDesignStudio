@@ -600,7 +600,7 @@ private fun ToothArchSelector(selected: Int, onSelect: (Int) -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
         labels.forEachIndexed { index, label ->
             val isSelected = selected == index
-            val archDrop = (3.5f - kotlin.math.abs(index - 3.5f)) * 1.5f
+            val archDrop = (3.5f - kotlin.math.abs(index - 3.5f)) * 3f
             Column(
                 Modifier.weight(1f).offset(y = archDrop.dp)
                     .clip(RoundedCornerShape(12.dp))
@@ -701,7 +701,7 @@ private fun SmilePreview(bitmap: Bitmap, width: Float, height: Float, vertical: 
         val centerY = top + (mouthTop * .72f + mouthBottom * .28f) * scale
         val archWidth = if (detected) (mouthRight - mouthLeft) * scale * .94f else drawnW * width * .62f
         val apertureHeight = (mouthBottom - mouthTop).coerceAtLeast(drawnH * .025f)
-        val toothH = if (detected) apertureHeight * (height / .55f).coerceIn(.55f, 1.45f) else drawnH * height * .19f
+        val toothH = if (detected) apertureHeight * scale * (height / .55f).coerceIn(.55f, 1.45f) else drawnH * height * .19f
         val count = 8
         val toothW = archWidth / 8.4f
         val base = if (detected) top + apertureHeight * .035f * scale else centerY
