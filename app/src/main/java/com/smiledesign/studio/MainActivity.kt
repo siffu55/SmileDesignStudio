@@ -351,7 +351,6 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
                     toothYOffsets[selectedTooth] = (toothYOffsets[selectedTooth] + dy / oneToothHeightPx).coerceIn(-.5f, .5f)
                 })
                     }
-                }
                     Row(
                         Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0xDD10232C)).padding(horizontal = 6.dp, vertical = 5.dp),
                         horizontalArrangement = Arrangement.SpaceEvenly,
