@@ -324,9 +324,9 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
                         Text("ابتدا عکس روبه‌رو و واضح بیمار را انتخاب کنید", color = Color.White, modifier = Modifier.padding(24.dp))
                     } else {
                         SmilePreview(current, toothWidth, toothHeight, verticalPosition, midline, brightness, showGuides, mouthPoints, upperLipOuterPoints, lowerLipOuterPoints, upperLipInnerPoints, lowerLipInnerPoints, eyeLinePoints, facialMidlinePoint, vitaShade, toothWidthFactors, toothHeightFactors, toothRotations, toothXOffsets, toothYOffsets, toothShapes, zoom, panX, panY, selectedTooth, !showOriginal, onDragStart = { saveCheckpoint() }, onToothDrag = { dx, dy ->
-                    val archPx = if (mouthPoints.size >= 6) (mouthPoints.maxOf { it.x } - mouthPoints.minOf { it.x }) * .94f else current.width * toothWidth * .62f
-                    val oneToothPx = (archPx / 8.4f).coerceAtLeast(1f)
-                    val oneToothHeightPx = (if (mouthPoints.size >= 6) (mouthPoints.maxOf { it.y } - mouthPoints.minOf { it.y }) * (toothHeight / .55f).coerceIn(.55f, 1.45f) else current.height * toothHeight * .19f).coerceAtLeast(1f)
+                    val oneToothPx = ((mouthPoints.maxOfOrNull { it.x } ?: current.width * .6f) - (mouthPoints.minOfOrNull { it.x } ?: current.width * .4f)).coerceAtLeast(1f) / 8f
+                    val activeLayout = SmileGeometry.layout(current.width, current.height, upperLipInnerPoints, lowerLipInnerPoints, mouthPoints, toothWidth, toothHeight, verticalPosition, midline, toothWidthFactors, toothHeightFactors, toothRotations, toothXOffsets, toothYOffsets)
+                    val oneToothHeightPx = activeLayout.getOrNull(selectedTooth)?.height?.coerceAtLeast(1f) ?: (current.height * .08f)
                     toothXOffsets[selectedTooth] = (toothXOffsets[selectedTooth] + dx / oneToothPx).coerceIn(-.5f, .5f)
                     toothYOffsets[selectedTooth] = (toothYOffsets[selectedTooth] + dy / oneToothHeightPx).coerceIn(-.5f, .5f)
                 })
@@ -337,7 +337,7 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
                         val source = bitmap
                         if (source != null) {
                             try {
-                                val output = renderDesign(source, toothWidth, toothHeight, verticalPosition, midline, brightness, vitaShade, mouthPoints, toothWidthFactors, toothHeightFactors, toothRotations, toothXOffsets, toothYOffsets, toothShapes, zoom, panX, panY)
+                                val output = renderDesign(source, toothWidth, toothHeight, verticalPosition, midline, brightness, vitaShade, mouthPoints, upperLipInnerPoints, lowerLipInnerPoints, toothWidthFactors, toothHeightFactors, toothRotations, toothXOffsets, toothYOffsets, toothShapes, zoom, panX, panY)
                                 val values = ContentValues().apply {
                                     put(MediaStore.Images.Media.DISPLAY_NAME, "SmileDesign_${System.currentTimeMillis()}.png")
                                     put(MediaStore.Images.Media.MIME_TYPE, "image/png")
@@ -532,24 +532,19 @@ private fun smoothLipContour(points: List<PointF>): List<PointF> {
     }
 }
 
-private fun renderDesign(source: Bitmap, width: Float, height: Float, vertical: Float, midline: Float, brightness: Float, shadeName: String, mouthPoints: List<PointF>, widthFactors: List<Float>, heightFactors: List<Float>, rotations: List<Float>, xOffsets: List<Float>, yOffsets: List<Float>, shapes: List<Int>, zoom: Float, panX: Float, panY: Float): Bitmap {
+private fun renderDesign(source: Bitmap, width: Float, height: Float, vertical: Float, midline: Float, brightness: Float, shadeName: String, mouthPoints: List<PointF>, upperInner: List<PointF>, lowerInner: List<PointF>, widthFactors: List<Float>, heightFactors: List<Float>, rotations: List<Float>, xOffsets: List<Float>, yOffsets: List<Float>, shapes: List<Int>, zoom: Float, panX: Float, panY: Float): Bitmap {
     val result = source.copy(Bitmap.Config.ARGB_8888, true)
     val canvas = android.graphics.Canvas(result)
     canvas.save()
     canvas.translate(panX, panY)
     canvas.scale(zoom, zoom, result.width / 2f, result.height / 2f)
     val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { style = android.graphics.Paint.Style.FILL }
-    val detected = mouthPoints.size >= 6
-    val left = if (detected) mouthPoints.minOf { it.x } else result.width * midline - result.width * width * .31f
-    val right = if (detected) mouthPoints.maxOf { it.x } else result.width * midline + result.width * width * .31f
-    val top = if (detected) mouthPoints.minOf { it.y } else result.height * vertical
-    val bottom = if (detected) mouthPoints.maxOf { it.y } else result.height * vertical + result.height * .08f
-    val centerX = (left + right) / 2f + if (detected) (midline - .5f) * result.width * .5f else 0f
-    val apertureHeight = (bottom - top).coerceAtLeast(result.height * .025f)
-    val centerY = if (detected) top + apertureHeight * .035f + (vertical - .72f) * result.height * .5f else top * .72f + bottom * .28f
-    val archWidth = if (detected) (right - left) * .94f * (width / .72f).coerceIn(.55f, 1.4f) else result.width * width * .62f
-    val toothHeight = if (detected) apertureHeight * (height / .55f).coerceIn(.55f, 1.45f) else result.height * height * .19f
-    val toothWidth = archWidth / 8.4f
+    val detected = upperInner.size >= 4 && lowerInner.size >= 4
+    val placements = SmileGeometry.layout(
+        result.width, result.height, upperInner, lowerInner, mouthPoints,
+        width, height, vertical, midline, widthFactors, heightFactors,
+        rotations, xOffsets, yOffsets
+    )
     val baseColor = when (shadeName) {
         "A1" -> android.graphics.Color.rgb(255,248,232)
         "A2" -> android.graphics.Color.rgb(244,235,213)
@@ -574,13 +569,11 @@ private fun renderDesign(source: Bitmap, width: Float, height: Float, vertical: 
     paint.color = color
     paint.alpha = 245
     for (i in 0 until 8) {
-        val relative = i - 3.5f
-        val x = centerX + relative * toothWidth * .96f - toothWidth * .46f + xOffsets[i] * toothWidth
-        val taper = 1f - kotlin.math.abs(relative) * .075f
-        val h = toothHeight * taper * heightFactors[i]
-        val anatomicalWidth = when (i) { 3, 4 -> 1.14f; 2, 5 -> .94f; 1, 6 -> .84f; else -> .76f }
-        val w = toothWidth * anatomicalWidth * widthFactors[i]
-        val y = centerY + kotlin.math.abs(relative) * toothHeight * .055f + yOffsets[i] * toothHeight
+        val placement = placements[i]
+        val x = placement.x
+        val y = placement.y
+        val w = placement.width
+        val h = placement.height
         val shape = shapes.getOrElse(i) { 0 }
         val p = android.graphics.Path().apply {
             when (shape) {
@@ -592,7 +585,7 @@ private fun renderDesign(source: Bitmap, width: Float, height: Float, vertical: 
             close()
         }
         canvas.save()
-        canvas.rotate(rotations[i], x + w / 2f, y + h / 2f)
+        canvas.rotate(placement.rotation, x + w / 2f, y + h / 2f)
         canvas.drawPath(p, paint)
         paint.style = android.graphics.Paint.Style.STROKE
         paint.strokeWidth = (result.width / 1200f).coerceAtLeast(1f)
@@ -662,7 +655,7 @@ private fun SliderRow(label: String, value: Float, onValue: (Float) -> Unit, ran
 
 @Composable
 private fun SmilePreview(bitmap: Bitmap, width: Float, height: Float, vertical: Float, midline: Float, brightness: Float, guides: Boolean, mouthPoints: List<PointF>, upperLipOuter: List<PointF>, lowerLipOuter: List<PointF>, upperLipInner: List<PointF>, lowerLipInner: List<PointF>, eyeLinePoints: List<PointF>, facialMidlinePoint: PointF?, vitaShade: String, widthFactors: List<Float>, heightFactors: List<Float>, rotations: List<Float>, xOffsets: List<Float>, yOffsets: List<Float>, shapes: List<Int>, zoom: Float, panX: Float, panY: Float, selectedTooth: Int, showDesign: Boolean, onDragStart: () -> Unit, onToothDrag: (Float, Float) -> Unit) {
-    Canvas(Modifier.fillMaxWidth().fillMaxHeight().pointerInput(selectedTooth, bitmap, zoom, panX, panY, width, height, vertical, midline, mouthPoints, xOffsets, yOffsets, widthFactors, heightFactors) {
+    Canvas(Modifier.fillMaxWidth().fillMaxHeight().pointerInput(selectedTooth, bitmap, zoom, panX, panY, width, height, vertical, midline, mouthPoints, upperLipInner, lowerLipInner, xOffsets, yOffsets, widthFactors, heightFactors, rotations) {
         var draggingSelectedTooth = false
         detectDragGestures(onDragStart = { touch ->
             val imageScale = min(size.width / bitmap.width, size.height / bitmap.height) * zoom
@@ -670,23 +663,16 @@ private fun SmilePreview(bitmap: Bitmap, width: Float, height: Float, vertical: 
             val imageH = bitmap.height * imageScale
             val imageLeft = (size.width - imageW) / 2f + panX
             val imageTop = (size.height - imageH) / 2f + panY
-            val hasLip = mouthPoints.size >= 6
-            val l = if (hasLip) mouthPoints.minOf { it.x } else bitmap.width * midline - bitmap.width * width * .31f
-            val r = if (hasLip) mouthPoints.maxOf { it.x } else bitmap.width * midline + bitmap.width * width * .31f
-            val t = if (hasLip) mouthPoints.minOf { it.y } else bitmap.height * vertical
-            val b = if (hasLip) mouthPoints.maxOf { it.y } else bitmap.height * vertical + bitmap.height * .08f
-            val cx = imageLeft + (((l + r) / 2f) + (midline - .5f) * bitmap.width * .5f) * imageScale
-            val aperture = (b - t).coerceAtLeast(bitmap.height * .025f)
-            val cy = imageTop + (t + aperture * .035f + (vertical - .72f) * bitmap.height * .5f) * imageScale
-            val arch = if (hasLip) (r - l) * imageScale * .94f * (width / .72f).coerceIn(.55f, 1.4f) else imageW * width * .62f
-            val oneW = arch / 8.4f
-            val oneH = if (hasLip) aperture * imageScale * (height / .55f).coerceIn(.55f, 1.45f) else imageH * height * .19f
-            val rel = selectedTooth - 3.5f
-            val anatomical = when (selectedTooth) { 3, 4 -> 1.14f; 2, 5 -> .94f; 1, 6 -> .84f; else -> .76f }
-            val toothX = cx + rel * oneW * .96f - oneW * .46f + xOffsets[selectedTooth] * oneW
-            val toothY = cy + kotlin.math.abs(rel) * oneH * .055f + yOffsets[selectedTooth] * oneH
-            val toothW = oneW * anatomical * widthFactors[selectedTooth]
-            val toothH = oneH * (1f - kotlin.math.abs(rel) * .075f) * heightFactors[selectedTooth]
+            val placements = SmileGeometry.layout(
+                bitmap.width, bitmap.height, upperLipInner, lowerLipInner, mouthPoints,
+                width, height, vertical, midline, widthFactors, heightFactors,
+                rotations, xOffsets, yOffsets
+            )
+            val selected = placements[selectedTooth]
+            val toothX = imageLeft + selected.x * imageScale
+            val toothY = imageTop + selected.y * imageScale
+            val toothW = selected.width * imageScale
+            val toothH = selected.height * imageScale
             draggingSelectedTooth = touch.x in (toothX - toothW * .12f)..(toothX + toothW * 1.12f) &&
                 touch.y in (toothY - toothH * .12f)..(toothY + toothH * 1.08f)
             if (draggingSelectedTooth) onDragStart()
@@ -705,28 +691,22 @@ private fun SmilePreview(bitmap: Bitmap, width: Float, height: Float, vertical: 
         val top = (size.height - drawnH) / 2f + panY
         drawImage(image, dstOffset = androidx.compose.ui.unit.IntOffset(left.toInt(), top.toInt()), dstSize = androidx.compose.ui.unit.IntSize(drawnW.toInt(), drawnH.toInt()))
         if (!showDesign) return@Canvas
-        val detected = mouthPoints.size >= 6
-        val mouthLeft = if (detected) mouthPoints.minOf { it.x } else bitmap.width * midline - bitmap.width * width * .31f
-        val mouthRight = if (detected) mouthPoints.maxOf { it.x } else bitmap.width * midline + bitmap.width * width * .31f
-        val mouthTop = if (detected) mouthPoints.minOf { it.y } else bitmap.height * vertical
-        val mouthBottom = if (detected) mouthPoints.maxOf { it.y } else bitmap.height * vertical + bitmap.height * .08f
-        val centerX = left + ((mouthLeft + mouthRight) / 2f + (midline - .5f) * bitmap.width * .5f) * scale
-        val centerY = top + (mouthTop + (vertical - .72f) * bitmap.height * .5f) * scale
-        val archWidth = if (detected) (mouthRight - mouthLeft) * scale * .94f * (width / .72f).coerceIn(.55f, 1.4f) else drawnW * width * .62f
-        val apertureHeight = (mouthBottom - mouthTop).coerceAtLeast(bitmap.height * .025f)
-        val toothH = if (detected) apertureHeight * scale * (height / .55f).coerceIn(.55f, 1.45f) else drawnH * height * .19f
-        val count = 8
-        val toothW = archWidth / 8.4f
-        val base = if (detected) top + apertureHeight * .035f * scale else centerY
+        val detected = upperLipInner.size >= 4 && lowerLipInner.size >= 4
+        val placements = SmileGeometry.layout(
+            bitmap.width, bitmap.height, upperLipInner, lowerLipInner, mouthPoints,
+            width, height, vertical, midline, widthFactors, heightFactors,
+            rotations, xOffsets, yOffsets
+        )
+        val guideLeft = (upperLipInner + lowerLipInner + mouthPoints).minOfOrNull { it.x } ?: bitmap.width * .35f
+        val guideRight = (upperLipInner + lowerLipInner + mouthPoints).maxOfOrNull { it.x } ?: bitmap.width * .65f
+        val centerX = left + ((guideLeft + guideRight) / 2f) * scale
         // Upper anterior teeth overlay: central incisors, lateral incisors and canines/premolars.
         for (i in 0 until count) {
-            val relative = i - 3.5f
-            val x = centerX + relative * toothW * 0.96f - toothW * .46f + xOffsets[i] * toothW
-            val taper = 1f - kotlin.math.abs(relative) * .075f
-            val h = toothH * taper * heightFactors[i]
-            val anatomicalWidth = when (i) { 3, 4 -> 1.14f; 2, 5 -> .94f; 1, 6 -> .84f; else -> .76f }
-            val w = toothW * anatomicalWidth * widthFactors[i]
-            val y = base + kotlin.math.abs(relative) * toothH * .055f + yOffsets[i] * toothH
+            val placement = placements[i]
+            val x = left + placement.x * scale
+            val y = top + placement.y * scale
+            val w = placement.width * scale
+            val h = placement.height * scale
             val shape = shapes.getOrElse(i) { 0 }
             val path = Path().apply {
                 when (shape) {
@@ -757,7 +737,7 @@ private fun SmilePreview(bitmap: Bitmap, width: Float, height: Float, vertical: 
                 else -> Color(0xFFF4EBD5)
             }
             val toothColor = Color((baseShade.red * brightness).coerceIn(0f, 1f), (baseShade.green * brightness).coerceIn(0f, 1f), (baseShade.blue * brightness).coerceIn(0f, 1f), .96f)
-            rotate(rotations[i], androidx.compose.ui.geometry.Offset(x + w / 2f, y + h / 2f)) {
+            rotate(placement.rotation, androidx.compose.ui.geometry.Offset(x + w / 2f, y + h / 2f)) {
                 drawPath(path, brush = androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.White.copy(alpha = .95f), toothColor, toothColor.copy(alpha = .96f))))
                 drawPath(path, if (i == selectedTooth) Mint else Color(0xFF9D9586).copy(alpha = .65f), style = Stroke(width = if (i == selectedTooth) 3f else 1.2f))
                 drawLine(Color.White.copy(alpha = .42f), androidx.compose.ui.geometry.Offset(x + w * .27f, y + h * .22f), androidx.compose.ui.geometry.Offset(x + w * .35f, y + h * .68f), strokeWidth = w * .035f)
