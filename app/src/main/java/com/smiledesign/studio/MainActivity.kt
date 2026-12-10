@@ -42,6 +42,9 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.ui.input.pointer.consume
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -310,7 +313,13 @@ private fun SmileDesignScreen(loadImage: suspend (Uri) -> Bitmap?) {
                     if (current == null) {
                         Text("ابتدا عکس روبه‌رو و واضح بیمار را انتخاب کنید", color = Color.White, modifier = Modifier.padding(24.dp))
                     } else {
-                        SmilePreview(current, toothWidth, toothHeight, verticalPosition, midline, brightness, showGuides, mouthPoints, eyeLinePoints, facialMidlinePoint, vitaShade, toothWidthFactors, toothHeightFactors, toothRotations, toothXOffsets, toothYOffsets, zoom, panX, panY, !showOriginal)
+                        SmilePreview(current, toothWidth, toothHeight, verticalPosition, midline, brightness, showGuides, mouthPoints, eyeLinePoints, facialMidlinePoint, vitaShade, toothWidthFactors, toothHeightFactors, toothRotations, toothXOffsets, toothYOffsets, zoom, panX, panY, selectedTooth, !showOriginal, onDragStart = { saveCheckpoint() }, onToothDrag = { dx, dy ->
+                    val archPx = if (mouthPoints.size >= 6) (mouthPoints.maxOf { it.x } - mouthPoints.minOf { it.x }) * .94f else current.width * toothWidth * .62f
+                    val oneToothPx = (archPx / 8.4f).coerceAtLeast(1f)
+                    val oneToothHeightPx = (current.height * toothHeight * .19f).coerceAtLeast(1f)
+                    toothXOffsets[selectedTooth] = (toothXOffsets[selectedTooth] + dx / oneToothPx).coerceIn(-.5f, .5f)
+                    toothYOffsets[selectedTooth] = (toothYOffsets[selectedTooth] + dy / oneToothHeightPx).coerceIn(-.5f, .5f)
+                })
                     }
                 }
                                 Button(
@@ -570,8 +579,13 @@ private fun SliderRow(label: String, value: Float, onValue: (Float) -> Unit, ran
 }
 
 @Composable
-private fun SmilePreview(bitmap: Bitmap, width: Float, height: Float, vertical: Float, midline: Float, brightness: Float, guides: Boolean, mouthPoints: List<PointF>, eyeLinePoints: List<PointF>, facialMidlinePoint: PointF?, vitaShade: String, widthFactors: List<Float>, heightFactors: List<Float>, rotations: List<Float>, xOffsets: List<Float>, yOffsets: List<Float>, zoom: Float, panX: Float, panY: Float, showDesign: Boolean) {
-    Canvas(Modifier.fillMaxWidth().fillMaxHeight()) {
+private fun SmilePreview(bitmap: Bitmap, width: Float, height: Float, vertical: Float, midline: Float, brightness: Float, guides: Boolean, mouthPoints: List<PointF>, eyeLinePoints: List<PointF>, facialMidlinePoint: PointF?, vitaShade: String, widthFactors: List<Float>, heightFactors: List<Float>, rotations: List<Float>, xOffsets: List<Float>, yOffsets: List<Float>, zoom: Float, panX: Float, panY: Float, selectedTooth: Int, showDesign: Boolean, onDragStart: () -> Unit, onToothDrag: (Float, Float) -> Unit) {
+    Canvas(Modifier.fillMaxWidth().fillMaxHeight().pointerInput(selectedTooth, bitmap, zoom) {
+        detectDragGestures(onDragStart = { onDragStart() }, onDrag = { change, dragAmount ->
+            change.consume()
+            onToothDrag(dragAmount.x, dragAmount.y)
+        })
+    }) {
         val image = bitmap.asImageBitmap()
         val scale = min(size.width / bitmap.width, size.height / bitmap.height) * zoom
         val drawnW = bitmap.width * scale
@@ -623,7 +637,7 @@ private fun SmilePreview(bitmap: Bitmap, width: Float, height: Float, vertical: 
             val toothColor = Color((baseShade.red * brightness).coerceIn(0f, 1f), (baseShade.green * brightness).coerceIn(0f, 1f), (baseShade.blue * brightness).coerceIn(0f, 1f), .96f)
             rotate(rotations[i], androidx.compose.ui.geometry.Offset(x + w / 2f, y + h / 2f)) {
                 drawPath(path, brush = androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.White.copy(alpha = .95f), toothColor, toothColor.copy(alpha = .96f))))
-                drawPath(path, Color(0xFF9D9586).copy(alpha = .65f), style = Stroke(width = 1.2f))
+                drawPath(path, if (i == selectedTooth) Mint else Color(0xFF9D9586).copy(alpha = .65f), style = Stroke(width = if (i == selectedTooth) 3f else 1.2f))
                 drawLine(Color.White.copy(alpha = .42f), androidx.compose.ui.geometry.Offset(x + w * .27f, y + h * .22f), androidx.compose.ui.geometry.Offset(x + w * .35f, y + h * .68f), strokeWidth = w * .035f)
             }
         }
